@@ -9,3 +9,21 @@ __pycache__/
 *.pose.json
 /api-keys.json
 /settings.json
+
+# Avatars and art belong in a private place of their own. Only the free sample may be here.
+*.vrm
+!/streamavatar/webroot/sample.vrm
+*.vrma
+*.vrca
+*.glb
+*.gltf
+*.fbx
+*.blend
+*.blend1
+*.unitypackage
+*.spp
+*.psd
+*.kra
+*.clip
+skins/
+avatars/

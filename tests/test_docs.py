@@ -78,3 +78,15 @@ def test_nothing_personal_or_unwanted_in_the_repository():
         for f in fs:
             if f.endswith(('.py', '.md', '.js', '.html', '.json', '.txt', '.bat', '.mjs')) and f not in ('test_docs.py', 'stage.bundle.js'):
                 assert not bad.search(open(os.path.join(d, f), encoding='utf-8').read()), f
+
+
+def test_no_avatars_or_art_but_the_free_sample():
+    art = ('.vrm', '.vrma', '.vrca', '.glb', '.gltf', '.fbx', '.blend', '.unitypackage', '.spp', '.psd', '.kra', '.clip')
+    found, pictures = [], []
+    for d, sub, fs in os.walk(ROOT):
+        sub[:] = [s for s in sub if not (s == 'data' and os.path.samefile(d, ROOT)) and s not in ('.git', 'node_modules', '__pycache__', '.venv', '.pytest_cache')]
+        at = os.path.relpath(d, ROOT).replace(os.sep, '/')
+        found += [f'{at}/{f}' for f in fs if f.lower().endswith(art)]
+        pictures += [f'{at}/{f}' for f in fs if f.lower().endswith(('.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.mp4', '.webm')) and not at.startswith('streamdeck/')]
+    assert found == ['streamavatar/webroot/sample.vrm']
+    assert sorted(pictures) == ['tests/data/front.mp4', 'tests/data/side.mp4'], 'list new pictures here once you know they may be public'
