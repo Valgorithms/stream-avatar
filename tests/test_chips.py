@@ -350,6 +350,18 @@ def test_the_whole_app_moves_off_a_chip_that_dies(chips, clip, until, tmp_path):
         a.stop()
 
 
+def test_findings_name_a_chip_that_was_refused(known):
+    from streamavatar.diagnose import findings
+    c = known(made('GPU.0', 5, 3, ok=False), made('CPU', 13, 22))
+    base = {'cameras': [], 'timings_ms': {}, 'outputs': [], 'renderer': {'connected': True}}
+
+    def found(want):
+        c.choose(want)
+        return ' '.join(f['problem'] for f in findings({**base, 'chip': c.status()}, DEFAULTS))
+    assert 'You picked GPU, but its body points were 252 mm off, so tracking runs on Test processor (CPU).' in found('GPU')
+    assert 'picked' not in found('CPU') and 'picked' not in found('auto')
+
+
 def test_chip_checks_can_run_side_by_side(chips):
     chips(NPU, CPU)
     out = []

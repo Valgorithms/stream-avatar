@@ -30,8 +30,8 @@ def findings(s, cfg, metrics=None):
     want, used = chip.get('setting', 'auto'), chip.get('in_use', [])
     if 'stopped working' in chip.get('because', ''):
         add('warning', f"{chip['because'][0].upper()}{chip['because'][1:]}, so tracking runs on {chip['name']}.", 'Update that chip\'s driver, then start the app again.')
-    elif chip.get('because', '').startswith('you picked'):
-        add('warning', f"{want} was picked for tracking, but it is not used: {chip['because']}.", 'Update that chip\'s driver, or set it to auto.', {'tracking': {'device': 'auto'}})
+    elif chip.get('because', '').startswith('you picked ') and ', but ' in chip['because']:
+        add('warning', f"{chip['because'][0].upper()}{chip['because'][1:]}, so tracking runs on {chip['name']}.", 'Update that chip\'s driver, or set it to auto.', {'tracking': {'device': 'auto'}})
     for c in chip.get('measured', []):
         if c['device'] in used and c['why']:
             add('info', f"{c['name']} needs the processor for part of the tracking: {c['why']}.", 'Update that chip\'s driver. Nothing else is needed.')

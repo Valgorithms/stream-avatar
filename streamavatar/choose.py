@@ -203,22 +203,22 @@ class Chips:
             if got:
                 return self._set(got['device'], 'you picked it')
             why = self.checks[fit[0]['id']]['why'] if fit else f"this computer has no {want}"
-            lead = f"you picked {want}, but {why}. Instead, "
+            lead = f'you picked {want}, but {why}'
             self.metrics.event('warning', f'{want} can\'t be used for tracking: {why}. The app chooses by itself.')
         npu = next((c for c in (self._check(d) for d in have if d['kind'] == 'NPU') if c['ok']), None)
         if npu and share(npu, fps, self.cameras) <= 0.9:
-            return self._set(npu['device'], lead + 'it uses the least power and is fast enough')
+            return self._set(npu['device'], lead or 'it uses the least power and is fast enough')
         self._all()
         got = best(self.checks.values())
         if npu:
             quick = min((c for c in self.checks.values() if c['ok']), key=lambda c: c['picture_ms'])
             if quick is npu or quick['picture_ms'] > 0.8 * npu['picture_ms']:
-                return self._set(npu['device'], lead + 'it uses the least power, and no other chip here is clearly faster')
-            return self._set(quick['device'], lead + f'the NPU is too slow for {fps:g} pictures a second')
+                return self._set(npu['device'], lead or 'it uses the least power, and no other chip here is clearly faster')
+            return self._set(quick['device'], lead or f'the NPU is too slow for {fps:g} pictures a second')
         if got is None:
-            return self._set('CPU', lead + 'nothing else here can do it')
+            return self._set('CPU', lead or 'nothing else here can do it')
         n = sum(c['ok'] for c in self.checks.values())
-        return self._set(got['device'], lead + ('it measured best of the chips here' if n > 1 else 'there is no other chip that can do it'))
+        return self._set(got['device'], lead or ('it measured best of the chips here' if n > 1 else 'it is the only chip here that can do it'))
 
     # ---- while it runs
     def watch(self, trackers):
