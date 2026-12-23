@@ -123,7 +123,7 @@ def test_password_needed_is_explained(port, until):
 
 def test_nothing_there_is_explained(port, until):
     s = Source(f'rtsp://127.0.0.1:{port}/x').start()
-    until(lambda: s.state == 'reconnecting')
+    until(lambda: s.state == 'reconnecting', 20)  # on Windows FFmpeg waits its full ten seconds
     assert 'Nothing is streaming' in s.detail
     s.stop()
     s = Source('nowhere.mp4').start()

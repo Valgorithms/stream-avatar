@@ -170,6 +170,8 @@ class Source:
                 why = str(e)
             except Exception as e:  # FFmpeg raises many kinds; the text is what helps
                 why = explain(e, self)
+                if why.startswith('No answer') and nobody_home(self.value):
+                    why = 'Nothing is streaming at that address right now.'
             if self._stop:
                 return
             if self.decoded > before and time.monotonic() - t0 > 5:
@@ -301,6 +303,18 @@ class Source:
                     self._push(Picture.from_av(f))
         finally:
             box.close()
+
+
+def nobody_home(url):
+    """FFmpeg on Windows doesn't notice a refused connection and waits its whole time. This asks once more, afterwards."""
+    p = urllib.parse.urlparse(str(url))
+    try:
+        socket.create_connection((p.hostname, p.port or {'rtsp': 554, 'rtmp': 1935, 'https': 443}.get(p.scheme, 80)), 4).close()
+    except ConnectionRefusedError:
+        return True
+    except (OSError, ValueError, TypeError):
+        pass
+    return False
 
 
 def explain(e, src):

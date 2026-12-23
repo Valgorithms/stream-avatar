@@ -199,6 +199,42 @@ def test_spout_sender_logic(until):
     assert [x[2][0] for x in FakeSpout.seen[:-1]] == [0, 1, 2]
 
 
+@pytest.mark.skipif(sys.platform != 'win32', reason='Spout2 is for Windows')
+def test_spout2_for_real(until):
+    """The real library, sent and received on this computer. OBS receives the same way."""
+    import numpy as np
+    import SpoutGL
+    from streamavatar.metrics import Metrics
+    hub = frames.Hub(Metrics())
+    s = frames.Spout(hub, 'Stream Avatar test')
+    img = np.zeros((90, 160, 4), np.uint8)
+    img[:45] = (10, 60, 200, 255)  # BGRA: orange above, see-through below
+    seen = None
+    try:
+        with SpoutGL.SpoutReceiver() as r:
+            assert r.createOpenGL()
+            r.setReceiverName('Stream Avatar test')
+            buf, end = bytearray(img.size), time.monotonic() + 15
+            while time.monotonic() < end and s.active:
+                hub.push(160, 90, 0, img.tobytes())
+                time.sleep(.03)
+                ok = r.receiveImage(buf, frames.Spout.BGRA, False, 0)
+                if r.isUpdated():
+                    assert (r.getSenderWidth(), r.getSenderHeight()) == (160, 90)
+                    continue
+                if ok and any(buf):
+                    seen = np.frombuffer(bytes(buf), np.uint8).reshape(90, 160, 4)
+                    break
+            r.releaseReceiver()
+            r.closeOpenGL()
+        if not s.active and 'graphics context' in s.state:
+            pytest.skip(s.state)
+        assert seen is not None, (s.status(), hub.metrics.counts)
+        assert np.abs(seen.astype(int) - img).max() <= 1  # right colours, right way up, and see-through
+    finally:
+        s.stop()
+
+
 @pytest.mark.skipif(not find(), reason='needs Edge or Chrome')
 def test_drawn_once_for_every_output_with_no_window(until):
     """Two raw streams, Spout and the preview at once: every output gets the pictures of one single drawing."""

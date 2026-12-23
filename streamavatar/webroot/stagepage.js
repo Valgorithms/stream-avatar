@@ -20,11 +20,13 @@ function connect() {
 async function tick() {
   const now = performance.now(), period = 1000 / ((cfg.fps ?? 30) * slow);
   if (need && busy >= 2) return; // the graphics card is still busy with earlier frames: wait, don't queue up delay
+  const room = ws?.readyState === 1 && ws.bufferedAmount < stage.w * stage.h * 8;
+  if (need && !visible && !room) return; // the app is still taking earlier frames, so this one could only be thrown away
   if (now < next - 0.7) return; next = Math.max(next + period, now - period);
   if (!need && !visible) { last = now; return; } // nobody is looking: draw nothing
   const dt = (now - last) / 1000; last = now; const t = stage.state?.t ?? 0;
   stage.render(dt); renders++;
-  if (need && ws.readyState === 1 && ws.bufferedAmount < stage.w * stage.h * 8) {
+  if (need && room) {
     busy++; const n = stage.w * stage.h * 4, w = stage.w, h = stage.h; let b = spare.pop(); if (!b || b.byteLength !== n + 32) b = new ArrayBuffer(n + 32);
     try { await stage.pixels(new Uint8Array(b, 32, n)); const v = new DataView(b); v.setUint32(0, w, true); v.setUint32(4, h, true); v.setFloat64(8, t, true); v.setUint32(16, renders, true); v.setUint32(20, ++reads, true); ws.send(b); } finally { busy--; spare.push(b); }
   }
