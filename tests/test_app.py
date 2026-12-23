@@ -215,11 +215,11 @@ def test_spout_keeps_its_name_when_settings_change(until, monkeypatch):
     a.cfg.data['avatar'] = ''  # the outputs of an app that draws, without drawing
     a._outputs()
     try:
-        first, raw = a.shown.values()
+        first, raw = a.picture_outs.values()
         assert until(lambda: FakeSpout.given == ['Stream Avatar'], 3)
         a.cfg.data['outputs']['vmc']['on'] = True
         a._outputs()
-        assert [*a.shown.values()] == [first, raw] and a.hub.sinks[1:3] == [first, raw] and not raw.error  # OBS notices nothing
+        assert [*a.picture_outs.values()] == [first, raw] and a.hub.sinks[1:3] == [first, raw] and not raw.error  # OBS notices nothing
         a.cfg.data['outputs']['spout']['name'] = 'Other'
         a._outputs()
         a.cfg.data['outputs']['spout']['name'] = 'Stream Avatar'

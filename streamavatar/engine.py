@@ -56,7 +56,7 @@ class App:
         if self.cfg.problem:
             self.metrics.event('warning', self.cfg.problem)
         self.hub, self.mixer, self.true_mixer = frames.Hub(self.metrics), Mixer(), Mixer()
-        self.preview, self.shown = frames.Preview(self.hub), {}  # shown: the picture outputs that are on
+        self.preview, self.picture_outs = frames.Preview(self.hub), {}  # picture_outs: the picture outputs that are on
         self.sources, self.trackers, self.outputs, self.layers = [], [], {}, {}
         self.renderer, self.cond, self.fresh, self._stop, self.last = None, threading.Condition(), False, False, None
         self.device, self.team, self.link, self.on_mixed, self.chips, self.hybrid = 'CPU', None, None, None, Chips(self.metrics), None
@@ -131,12 +131,12 @@ class App:
         o = self.cfg['outputs']
         show = self.cfg['avatar'] != 'off'
         want = {('spout', o['spout']['name']): show and o['spout']['on'], ('raw', o['raw']['port']): show and o['raw']['on']}
-        for k in [k for k, x in self.shown.items() if not want.get(k) or not x.status()['on']]:
-            self.shown.pop(k).stop()
+        for k in [k for k, x in self.picture_outs.items() if not want.get(k) or not x.status()['on']]:
+            self.picture_outs.pop(k).stop()
         for (kind, x), on in want.items():  # one that stays the same goes on, so OBS notices nothing
-            if on and (kind, x) not in self.shown:
-                self.shown[kind, x] = frames.Spout(self.hub, x) if kind == 'spout' else frames.RawStream(self.hub, port=x)
-        self.hub.sinks = [self.preview, *self.shown.values()] + [x for x in self.hub.sinks if getattr(x, 'role', '') == 'screen']  # other computers' screens stay
+            if on and (kind, x) not in self.picture_outs:
+                self.picture_outs[kind, x] = frames.Spout(self.hub, x) if kind == 'spout' else frames.RawStream(self.hub, port=x)
+        self.hub.sinks = [self.preview, *self.picture_outs.values()] + [x for x in self.hub.sinks if getattr(x, 'role', '') == 'screen']  # other computers' screens stay
         for x in self.outputs.values():
             x.stop()
         self.outputs = {}
