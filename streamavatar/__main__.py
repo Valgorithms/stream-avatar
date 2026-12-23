@@ -182,7 +182,7 @@ def simulate(argv):
     from .sim import NOTE
     from .sim.scenes import SCENES
     p = argparse.ArgumentParser(prog='streamavatar simulate', description='Run the whole app with pretend hardware and measure it against the true movement.', epilog='Scenes: ' + ', '.join(SCENES))
-    p.add_argument('scene', nargs='*', help='which to play; left out, all of them, which takes about ten minutes')
+    p.add_argument('scene', nargs='*', help='which to play; left out, all of them, which takes about eleven minutes')
     p.add_argument('--list', action='store_true', help='say what each scene does')
     p.add_argument('--camera', default='{}', metavar='JSON', help='faults for the pretend camera, such as {"light": 0.3}')
     p.add_argument('--seconds', type=float, help='how long; 0 keeps going until you press Ctrl+C')

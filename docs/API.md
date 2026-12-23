@@ -384,7 +384,7 @@ Run the whole app on a pretend person, webcam, headset, laptop, VRChat or OBS, w
 
 | Field | Type | Needed | Meaning |
 |---|---|---|---|
-| `scene` | string | yes | The situation. See "scenes". One of: `webcam`, `dark_room`, `blurry`, `stutter`, `desk`, `unplugged`, `two_webcams`, `quest`, `trackers`, `come_and_go`, `bad_tracker`, `steamvr_restarts`, `no_camera`, `vrchat`, `vrchat_desktop`, `steamvr_trackers`, `obs`, `laptop`, `laptop_bad_wifi`, `everything`. |
+| `scene` | string | yes | The situation. See "scenes". One of: `webcam`, `dark_room`, `blurry`, `stutter`, `desk`, `unplugged`, `two_webcams`, `quest`, `trackers`, `come_and_go`, `bad_tracker`, `steamvr_restarts`, `no_camera`, `vrchat`, `vrchat_desktop`, `steamvr_trackers`, `obs`, `laptop`, `laptop_bad_wifi`, `vrchat_and_laptop`, `everything`. |
 | `seconds` | number | no | How long. 0 runs until "simulate_stop". |
 | `camera` | object | no | Faults for the pretend camera, as listed in "scenes". |
 | `devices` | object | no | Other pretend devices: where each is worn, and vive for a real tracker or virtual desktop for a guessed one. |

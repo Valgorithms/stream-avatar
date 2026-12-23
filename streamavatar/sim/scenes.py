@@ -3,10 +3,14 @@
 settings: on top of the ones in use. camera: see webcam.py. devices: {body part: maker}. timeline: [(second, what, who, value)].
 expect: {measurement: (least, most)}, for a computer that keeps up; None is no limit.
 """
+from ..presets import PLACE
+
 QUEST = {'head': 'meta', 'leftHand': 'meta', 'rightHand': 'meta'}
 LEGS = {'hips': 'virtual desktop', 'leftFoot': 'virtual desktop', 'rightFoot': 'virtual desktop'}
 VIVE = {'hips': 'vive', 'leftFoot': 'vive', 'rightFoot': 'vive'}
 VRCHAT = {'outputs': {'vrchat': {'on': True, 'trackers': True, 'align': 'stream'}}}
+# The preset as it is, but for two things: the pretend laptop brings its own link, and both computers share one processor here, so its limit would count the laptop's work too.
+VRCHAT_AND_LAPTOP = {**{k: v for k, v in PLACE['vrchat_and_laptop'][1].items() if k not in ('link', 'limits')}, 'limits': {'adjust': True, 'gpu_percent': 85}, **VRCHAT}
 VR = {'hybrid': {'on': True}}
 # A jump is a turn of 14 degrees or more from one picture to the next that the person didn't make. A few come with any camera.
 CALM = {'result.jumps': (None, 12), 'result.biggest_jump_degrees': (None, 45)}
@@ -53,6 +57,9 @@ SCENES = {
                     expect={'result.all_degrees_off': (None, 14), 'laptop.pictures_done_there': (20, None), **ROUGH, 'result.longest_pause_ms': (None, 900)}),
     'laptop_bad_wifi': scene('The Wi-Fi to the laptop turns bad, then the connection breaks and comes back.', seconds=34, laptop='good_wifi', timeline=[(14, 'laptop', None, 'terrible_wifi'), (22, 'laptop', None, 'cut'), (26, 'laptop', None, 'plug_in'), (26, 'laptop', None, 'good_wifi')],
                              expect={'result.all_degrees_off': (None, 14), **ROUGH, 'result.longest_pause_ms': (None, 1200)}),
+    'vrchat_and_laptop': scene('The preset of that name: a webcam and VRChat here, and tracking on a laptop. The Wi-Fi gets poor for a while, the laptop falls asleep and wakes up, and the person walks out.', seconds=46, settings=VRCHAT_AND_LAPTOP, laptop='good_wifi',
+                               timeline=[(14, 'laptop', None, 'poor_wifi'), (20, 'laptop', None, 'good_wifi'), (24, 'laptop', None, 'sleep'), (31, 'laptop', None, 'wake'), (42, 'camera', None, {'hide': ['person']})],
+                               expect={'result.all_degrees_off': (None, 14), **ROUGH, 'laptop.pictures_done_there': (20, None), 'vrchat.unreadable': (0, 0), 'vrchat.sent_twice': (0, 0), 'vrchat.parts': (6, 8), 'vrchat.worst_part_cm': (None, 25), 'vrchat.after.still_walking': (0, 0)}),
     # ---- everything
     'everything': scene('A dim webcam, a Quest 3 with guessed legs, a laptop over Wi-Fi, and both VRChat and SteamVR listening.', seconds=40, settings={**VR, 'outputs': {'vrchat': {'on': True}, 'steamvr': {'on': True}}}, camera={'light': 0.4, 'noise': 4, 'jpeg': 60}, devices={**QUEST, **LEGS}, laptop='good_wifi', settle=10,
                         timeline=[(16, 'put_down', 'leftHand', None), (22, 'pick_up', 'leftHand', None), (24, 'laptop', None, 'sleep'), (30, 'laptop', None, 'wake'), (32, 'camera', None, {'hide': ['rightArm']})],

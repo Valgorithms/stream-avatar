@@ -7,7 +7,7 @@ The app can run on a pretend person. A pretend webcam films them, a pretend Stea
 ## Start one
 
 - **Control page:** open **Try it without hardware**, pick a situation and press Start.
-- **Command line:** `python -m streamavatar simulate quest`. Add `--list` to see all scenes, `--open` to watch, `--seconds 0` to keep it going, `--camera '{"light": 0.2}'` for a worse camera. With no scene named, all of them run, one after the other, in about ten minutes.
+- **Command line:** `python -m streamavatar simulate quest`. Add `--list` to see all scenes, `--open` to watch, `--seconds 0` to keep it going, `--camera '{"light": 0.2}'` for a worse camera. With no scene named, all of them run, one after the other, in about eleven minutes.
 - **Programs and AI tools:** `scenes`, `simulate`, `simulate_event`, `simulation` and `simulate_stop` in [API.md](API.md), also as MCP tools ([AI.md](AI.md)).
 
 Your sources, outputs and settings come back when it ends. Changes you make in between are forgotten. Nothing goes to a real VRChat or SteamVR. If OBS is receiving your avatar, viewers see the pretend person, so an AI tool is refused until it asks you.
@@ -59,10 +59,11 @@ To let something happen while it runs: `simulate_event` with `put_down` and `lef
 | `vrchat_desktop` | 9° | 5° | 9° | 8° | 1 | 15° | 160 ms |
 | `laptop` | 9° | 5° | 11° | 8° | 10 | 36° | 180 ms |
 | `laptop_bad_wifi` | 9° | 5° | 11° | 8° | 7 | 32° | 200 ms |
+| `vrchat_and_laptop` | 10° | 4° | 10° | 8° | 12 | 30° | 180 ms |
 | `everything` | 4° | 5° | 11° | 10° | 2 | 18° | 40 ms |
 | `obs` | 9° | 4° | 8° | 8° | 4 | 20° | 180 ms |
 
-The middle error in where each part points, with the delay taken out. In `bad_tracker` the hips' tracker wanders off by half a metre, so the body follows it for a while until it is left out. In `trackers`, everything sent to VRChat landed within 7 cm of the true joint, and in `vrchat`, with only a webcam, within 12 cm. Nothing arrived twice.
+The middle error in where each part points, with the delay taken out. In `bad_tracker` the hips' tracker wanders off by half a metre, so the body follows it for a while until it is left out. In `trackers`, everything sent to VRChat landed within 7 cm of the true joint, and in `vrchat`, with only a webcam, within 12 cm. Nothing arrived twice. In `vrchat_and_laptop`, VRChat never waited longer than about 130 ms, not even when the laptop fell asleep in the middle of a picture.
 
 Measured on a 4-thread server processor at 2.1 GHz, three scenes at a time. GitHub plays every scene on Windows and Linux after each change.
 
@@ -107,7 +108,7 @@ None of this has run on the real thing. When real devices are there, start here.
 **Two computers**
 
 1. The laptop's NPU over a real cable and real Wi-Fi, with VRChat running on the main PC. `bench --helper` measures it.
-2. An NPU that the app picks by itself, and gives up for a graphics chip when speed needs it. `bench` shows the first; no camera or headset is needed.
+2. An NPU that is too slow, so that a graphics chip has to take over.
 
 **Everything else:** daily use on a Windows desk, hotkeys, a real Twitch channel, a real Stream Deck, the Whisper speech models and an avatar exported from a VRChat project.
 

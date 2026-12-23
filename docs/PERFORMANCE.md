@@ -14,14 +14,14 @@ It times each model on every chip (processor, graphics, NPU), checks that their 
 
 Core Ultra 9 275HX with an RTX 5070 Laptop card, plugged in, Windows 11, tracking 24 pictures a second.
 
-| Runs on | Processor, share of one core | Picture to pose | Body points, from the processor's |
+| Runs on | Processor, share of one core | Picture to pose | Body points from the processor's: typical, usual worst |
 |---|---|---|---|
-| Processor | 84% | 30 ms | |
-| **NPU** | **25%** | **18 ms** | at most 10 mm, on six pictures of a person |
-| Intel graphics | 59% | 18 ms | 0.2 mm |
-| NVIDIA card | 59% | 18 ms | 0.1 mm |
+| Processor | 85% | 30 ms | |
+| **NPU** | **18%** | **18 ms** | 2 mm, 7 mm |
+| Intel graphics | 62% | 18 ms | 0 mm, 0 mm |
+| NVIDIA card | 54% | 18 ms | 0 mm, 0 mm |
 
-The whole app has not picked this NPU by itself since the check of its answers was put right. A noise picture stood in for a person before, and every good NPU failed on that.
+The app picked the NPU by itself. Moving the tracking from chip to chip while it ran worked each time, and the longest wait for a pose was 81 ms.
 
 ### A desktop with a large graphics card
 
@@ -132,7 +132,7 @@ An avatar with 255,000 triangles took under 3 ms of processor time a picture for
 | Twitch | a stand-in that follows Twitch's documentation |
 | VRChat, SteamVR and VMC messages | read back and compared with the documentation |
 | NPU, Intel and NVIDIA graphics | whole tracking on one laptop, and NVIDIA on one desktop as well |
-| Choosing and moving between chips | stand-in chips on one processor; one desktop with an NVIDIA card |
+| Choosing and moving between chips | stand-in chips on one processor; one laptop with an NPU and two graphics chips; one desktop with an NVIDIA card |
 | Subtitles | real speech model, computer voices: 12% of words wrong |
 | Lips from sound | computer voices: about 93% of vowels right |
 

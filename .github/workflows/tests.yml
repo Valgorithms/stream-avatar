@@ -39,7 +39,7 @@ jobs:
         scenes:
           - webcam dark_room blurry stutter desk unplugged two_webcams
           - quest trackers come_and_go bad_tracker steamvr_restarts no_camera
-          - vrchat vrchat_desktop steamvr_trackers obs laptop laptop_bad_wifi everything
+          - vrchat vrchat_desktop steamvr_trackers obs laptop laptop_bad_wifi vrchat_and_laptop everything
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:

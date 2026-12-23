@@ -6,7 +6,7 @@
 - Every chip's answers are checked on real pictures of a person, by the typical point and the usual worst one. A wrong chip is never picked by the app. If you name it yourself, it is used and you are warned.
 - Intel graphics: full precision, since 3D points were 25 cm off without it. NVIDIA: the hand model no longer needs a step the card can't do. Both were measured on real chips.
 - Hybrid mode: headset, controllers, tracked hands and trackers from SteamVR lead the body parts they measure, and cameras fill the gaps. They join and leave while it runs and line up by themselves. Tested with pretend devices only.
-- `simulate`: the whole app on a pretend person, webcam, headset, laptop, VRChat and OBS, measured against the true movement. On the control page, the command line, the API and as AI tools. 20 scenes, played on GitHub after each change.
+- `simulate`: the whole app on a pretend person, webcam, headset, laptop, VRChat and OBS, measured against the true movement. On the control page, the command line, the API and as AI tools. 21 scenes, played on GitHub after each change.
 - Changing an output setting no longer restarts Spout2 and the raw stream. Spout2 could come back under another name, and OBS stayed empty.
 - Sudden corrections by a camera are eased in, and a part that leaves the picture eases to its resting pose. Both could snap by 90 degrees before.
 - Hybrid mode learns the length of each arm and leg, and where it starts. Elbows are far closer to the truth.
