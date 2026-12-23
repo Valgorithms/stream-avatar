@@ -200,42 +200,47 @@ def simulate(argv):
     import socket
     from .config import DEFAULTS, Config
     from .engine import App
-    cfg = Config()
-    if not a.mine:
-        cfg.data = json.loads(json.dumps(DEFAULTS))
-    names = a.scene or list(SCENES)
-    cfg.fresh, cfg.save = False, lambda: None  # nothing here changes your settings
-    new = {'sources': [], 'window': False, 'auto_setup': False, 'chat': {'on': False}, 'phones': {'on': False}, 'link': {'on': False}}
-    if not any(SCENES[n]['draw'] for n in names) and not a.open:
-        new.update(avatar='off', outputs={'raw': {'on': False}, 'spout': {'on': False}})
-    with socket.socket() as s:  # beside an app that is running already
-        s.settimeout(0.3)
-        if s.connect_ex(('127.0.0.1', cfg['port'])) == 0:
-            with socket.create_server(('127.0.0.1', 0)) as free:
-                new['port'] = free.getsockname()[1]
-    cfg.change(new, save=False)
-    done, app, out = leave_cleanly(), App(cfg, software=sys.platform != 'win32'), {}
-    try:
-        app.start()
-        print(f'{NOTE}\nControl page: {app.server.page}\n', flush=True)
-        if a.open:
-            import webbrowser
-            webbrowser.open(app.server.page)
-        for n in names:
-            r = _play(app, n, json.loads(a.camera), a.seconds)
-            out[n] = r
-            m = r['result']
-            print(f"{'     ' if r['passed'] is None else 'ok   ' if r['passed'] else 'FAIL '}{n:18}" + (f"{m['all_degrees_off']} degrees off, {m['jumps']} jumps, {m['delay_ms']} ms behind" if m.get('delay_ms') is not None else 'nothing measured'), flush=True)
-            for c in r['checks']:
-                if not c['ok']:
-                    print(f"       {c['what']} is {c['is']}, and may be {c['least'] if c['least'] is not None else 'anything'} to {c['most'] if c['most'] is not None else 'anything'}", flush=True)
-    except KeyboardInterrupt:
-        pass
-    except (ValueError, RuntimeError) as e:
-        app.stop()
-        done()
-        sys.exit(str(e))
-    app.stop()
+    names, done, out = a.scene or list(SCENES), leave_cleanly(), {}
+    # Drawing costs a computer with no graphics card so much that it would spoil the other scenes, so only some scenes draw.
+    groups = [(True, names)] if a.open else [(d, [n for n in names if SCENES[n]['draw'] is d]) for d in (False, True)]
+    print(f'{NOTE}\n', flush=True)
+    for draw, some in groups:
+        if not some:
+            continue
+        cfg = Config()
+        if not a.mine:
+            cfg.data = json.loads(json.dumps(DEFAULTS))
+        cfg.fresh, cfg.save = False, lambda: None  # nothing here changes your settings
+        new = {'sources': [], 'window': False, 'auto_setup': False, 'chat': {'on': False}, 'phones': {'on': False}, 'link': {'on': False}}
+        if not draw:
+            new.update(avatar='off', outputs={'raw': {'on': False}, 'spout': {'on': False}})
+        with socket.socket() as s:  # beside an app that is running already
+            s.settimeout(0.3)
+            if s.connect_ex(('127.0.0.1', cfg['port'])) == 0:
+                with socket.create_server(('127.0.0.1', 0)) as free:
+                    new['port'] = free.getsockname()[1]
+        cfg.change(new, save=False)
+        app = App(cfg, software=sys.platform != 'win32')
+        try:
+            app.start()
+            if a.open:
+                import webbrowser
+                print(f'Control page: {app.server.page}\n', flush=True)
+                webbrowser.open(app.server.page)
+            for n in some:
+                r = out[n] = _play(app, n, json.loads(a.camera), a.seconds)
+                m = r['result']
+                print(f"{'     ' if r['passed'] is None else 'ok   ' if r['passed'] else 'FAIL '}{n:18}" + (f"{m['all_degrees_off']} degrees off, {m['jumps']} jumps, {m['delay_ms']} ms behind" if m.get('delay_ms') is not None else 'nothing measured'), flush=True)
+                for c in r['checks']:
+                    if not c['ok']:
+                        print(f"       {c['what']} is {c['is']}, and may be {c['least'] if c['least'] is not None else 'anything'} to {c['most'] if c['most'] is not None else 'anything'}", flush=True)
+        except KeyboardInterrupt:
+            break
+        except (ValueError, RuntimeError) as e:
+            done()
+            sys.exit(str(e))
+        finally:
+            app.stop()
     done()
     if a.json:
         with open(a.json, 'w', encoding='utf-8') as f:

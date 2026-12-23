@@ -225,7 +225,7 @@ class Simulation:
             x = len(v) if isinstance(v, (list, dict)) else int(v) if isinstance(v, bool) else v
             out.append({'what': path, 'is': v, 'least': lo, 'most': hi, 'ok': x is not None and (lo is None or x >= lo) and (hi is None or x <= hi)})
         s = r.get('spout2')
-        if s and not self.own and sys.platform == 'win32' and 'no OpenGL' not in s['state']:
+        if s and self.scene['draw'] and not self.own and sys.platform == 'win32' and 'no OpenGL' not in s['state']:
             out.append({'what': 'spout2.frames', 'is': s['frames'], 'least': 20, 'most': None, 'ok': s['frames'] >= 20})
             out.append({'what': 'spout2.see_through_percent', 'is': s['see_through_percent'], 'least': 20, 'most': 99, 'ok': 20 <= (s['see_through_percent'] or 0) <= 99})
         if not self.own:
