@@ -115,18 +115,19 @@ def test_an_avatar_with_the_tracking_shapes(until, tmp_path):
                 a.performer.pose_raw({'bones': {'head': [0, 0, 0, 1]}, 'live': {'head': 1, 'face': 1}, **{**face, 'expr': {'blinkLeft': 0, 'blinkRight': 0, **face.get('expr', {})}}}, 'you')
                 a.preview.get()
                 time.sleep(.03)
-            return np.frombuffer(a.hub.frame[4], np.uint8).reshape(180, 320, 4).astype(int)
+            return np.frombuffer(a.hub.frame[4], np.uint8).reshape(180, 320, 4).astype(int)[95:135, 140:180]  # around the mouth, clear of the hair
         differ = lambda x, y: int((np.abs(x - y).max(2) > 25).sum())
-        shot(30)  # the hair settles; after that it still stirs by up to 35 points
+        shot(20)  # everything settles
         shut = shot()
         wide = shot(arkit={'jawOpen': 1})
         assert differ(shut, wide) > 80
-        assert differ(wide, shot(arkit={'jawOpen': 1}, expr={'aa': 1})) < 40  # the vowel does not open it a second time
+        assert differ(shut, shot()) < 10
+        assert differ(wide, shot(arkit={'jawOpen': 1}, expr={'aa': 1})) < 10  # the vowel does not open it a second time
         assert differ(shut, shot(expr={'aa': 1})) > 60  # and works by itself, as for a say command
         shot(arkit={'jawOpen': 1})
-        assert differ(shut, shot()) < 40  # nothing sent any more: the mouth must not stay open
+        assert differ(shut, shot()) < 10  # nothing sent any more: the mouth must not stay open
         a.performer.run('hide J_Bip_C_Head', 'you')
-        until(lambda: differ(shut, shot()) > 200, 10)
+        until(lambda: differ(shut, shot()) > 100, 10)
     finally:
         a.stop()
 
