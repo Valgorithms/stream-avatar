@@ -116,9 +116,9 @@ Your own avatar has to be a **VRM** file, a file whose name ends in `.vrm`. If y
 
 **First, read the terms of the avatar and its clothes.** Some may not be converted, or not be used outside VRChat.
 
-1. In the VRChat Creator Companion, make a copy of your avatar's project. Work in the copy.
-2. Open [the page of SoulFlame VRM Exporter](https://cucumberworks.github.io/vpm/) and press **Add to VCC**. It is free.
-3. In the Creator Companion, open the copy with **Manage Project**, add **SoulFlame VRM Exporter**, and open the project.
+1. Close Unity. In the VRChat Creator Companion, make a copy of your avatar's project. Work in the copy.
+2. Open [the page of SoulFlame VRM Exporter](https://cucumberworks.github.io/vpm/) and press **Add to VCC**. It is free. If the button does nothing, open the Creator Companion's **Settings**, then **Packages**, press **Add Repository**, paste `https://cucumberworks.github.io/vpm/index.json` and press **Add**.
+3. Keep Unity closed, or this can fail. In the Creator Companion, open the copy with **Manage Project**, add **SoulFlame VRM Exporter**, and open the project.
 4. In Unity, open the scene with your avatar. Choose the menu **VRM**, then **SoulFlame VRM Exporter**.
 5. On its **Capture** tab, press the button that captures how the avatar looks now. On the **Menu** tab, pick the clothes.
 6. On its **Export** tab, export the file. Save it in a folder that you will keep.

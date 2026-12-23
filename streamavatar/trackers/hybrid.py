@@ -480,6 +480,7 @@ class Hybrid:
                 self.align.start(head.last[0], Q.mul(head.last[1], BACK), -self.floor)
             if not busy or self.align.want is None:
                 was, self.active = self.active, False
+                self.eased = None  # when devices come back, it goes on from where the camera is by then
                 self.cam_w = 1.0 if now - self.cam_at < 0.4 else 0.0
                 if was:
                     return (self.cam if now - self.cam_at < 0.4 else None), True

@@ -101,7 +101,7 @@ def test_the_first_guide_names_real_buttons():
             'in use', 'VRChat here, laptop tracks', 'Undo', 'Spout2 Capture', 'Media Source']
     theirs = {'How it works:', 'Python 3.13', 'Code', 'Download ZIP', 'Extract All', 'More info', 'Run anyway', 'Leave it open.', 'You should see three windows:', 'You should see', 'Sources', '+', 'OK', 'Composite mode', 'Default',
               'Premultiplied Alpha', 'Opaque', 'Stream Avatar', 'Local File', 'Input', 'Input Format', 'Restart playback when source becomes active', 'Reconnect Delay', 'Start Recording', 'The voice is ahead of the avatar?', 'Edit',
-              'Advanced Audio Properties', 'Sync Offset', 'VRM', "First, read the terms of the avatar and its clothes.", 'Add to VCC', 'Manage Project', 'SoulFlame VRM Exporter', 'Capture', 'Menu', 'Export', 'Copy as path', 'Start', 'Check, before you go live',
+              'Advanced Audio Properties', 'Sync Offset', 'VRM', "First, read the terms of the avatar and its clothes.", 'Add to VCC', 'Packages', 'Add Repository', 'Manage Project', 'SoulFlame VRM Exporter', 'Capture', 'Menu', 'Export', 'Copy as path', 'Start', 'Check, before you go live',
               'Go live', 'Start Streaming', 'Stop', 'Stop Streaming', 'Get a newer version:', 'Run setup.bat first', 'Settings', 'Privacy & security', 'Camera', 'Restart', 'NPU', 'main computer', 'Once', 'private networks', 'Every day after that',
               'The page says that the laptop is not used?', 'Network & internet', 'Wi-Fi', 'Network band', 'Advanced network settings', 'Disable', 'Enable', 'Options', 'OSC', 'Enabled', 'Way A in OBS.', 'Way B in OBS on Windows.', 'Part 5 from start to finish',
               'A real webcam and microphone.', 'VRChat running at the same time.'}

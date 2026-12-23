@@ -128,7 +128,7 @@ def test_an_avatar_with_the_tracking_shapes(until, tmp_path):
         assert differ(shut, wide) > 80
         becomes(shut)
         becomes(wide, arkit={'jawOpen': 1}, expr={'aa': 1})  # the vowel does not open it a second time
-        assert differ(shut, shot(expr={'aa': 1})) > 60  # and works by itself, as for a say command
+        until(lambda: differ(shut, shot(expr={'aa': 1})) > 60, 15)  # and works by itself, as for a say command
         shot(arkit={'jawOpen': 1})
         becomes(shut)  # nothing sent any more: the mouth must not stay open
         a.performer.run('hide J_Bip_C_Head', 'you')
