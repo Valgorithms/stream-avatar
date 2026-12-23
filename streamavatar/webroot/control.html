@@ -22,7 +22,7 @@ ul{margin:0;padding:0;list-style:none}li{padding:8px 0;border-top:1px solid var(
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td{padding:4px 0;border-top:1px solid var(--line)}td:last-child{text-align:right}
 #say{min-height:24px;color:var(--bad)}@media (max-width:820px){main{grid-template-columns:1fr;padding:12px}}
 details{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:0 16px}summary{cursor:pointer;padding:14px 0;font-size:17px;font-weight:600}details[open]{padding-bottom:16px}
-input[type=number]{width:96px}.act{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1.4fr);gap:8px;border-top:1px solid var(--line);padding:10px 0}.act .row{grid-column:1/-1}.act input{width:100%}.act .row input{width:84px}
+input[type=number]{width:96px}.dev{border-top:1px solid var(--line);padding:4px 0}.dev .check{flex:1;min-width:200px}#parts .row{justify-content:space-between;padding:4px 0}.act{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1.4fr);gap:8px;border-top:1px solid var(--line);padding:10px 0}.act .row{grid-column:1/-1}.act input{width:100%}.act .row input{width:84px}
 #qr svg{width:190px;height:auto;border-radius:6px;display:block;margin:10px 0}#qr:empty{display:none}
 </style>
 <main>
@@ -34,7 +34,7 @@ input[type=number]{width:96px}.act{display:grid;grid-template-columns:auto minma
 <section><h2>Problems</h2><ul id="problems"><li class="ok">Nothing found yet</li></ul></section>
 <section><h2>Speed</h2><table id="speed"></table><p id="lowered"></p>
 <div class="row"><select id="power" aria-label="Quality"><option value="">Quality</option><option value="auto">Measure and pick for me</option><option value="low">Low</option><option value="balanced">Balanced</option><option value="high">High</option></select>
-<select id="place" aria-label="Where I am"><option value="">My room</option><option value="desk">At a desk</option><option value="standing">Standing, whole body</option><option value="vrchat_and_laptop">VRChat here, laptop tracks</option><option value="small_room">Small room</option><option value="low_light">Low light</option><option value="several_people">Other people around</option><option value="wireless">Over Wi-Fi</option><option value="game_beside">Beside a game</option></select>
+<select id="place" aria-label="Where I am"><option value="">My room</option><option value="desk">At a desk</option><option value="standing">Standing, whole body</option><option value="headset_and_camera">Headset and camera together</option><option value="vrchat_and_laptop">VRChat here, laptop tracks</option><option value="small_room">Small room</option><option value="low_light">Low light</option><option value="several_people">Other people around</option><option value="wireless">Over Wi-Fi</option><option value="game_beside">Beside a game</option></select>
 <select id="body" aria-label="How I move"><option value="">How I move</option><option value="seated">Sitting or wheelchair</option><option value="small_movements">Small movements, made bigger</option><option value="head_and_face_only">Head and face only</option><option value="full_strength">Everything as tracked</option></select><button id="undo">Undo</button></div></section>
 <details><summary>Moves</summary><p>Save how you stand right now, record a movement, or play one.</p>
 <div class="row"><select id="play" aria-label="Move to play"></select><button id="do">Play</button><button id="letgo">Let go</button></div>
@@ -66,6 +66,7 @@ input[type=number]{width:96px}.act{display:grid;grid-template-columns:auto minma
 <label class="check"><input type="checkbox" id="subcc">Also as closed captions, through OBS</label><label class="check"><input type="checkbox" id="subtw">Also in my Twitch chat</label><div class="row" id="subtwbox"><select id="subwhen" aria-label="When to post"><option value="always">Always</option><option value="asked">For two minutes after someone types !cc</option></select><select id="subacc" aria-label="Account"><option value="mine">From my account</option><option value="other">From another account</option></select><button id="subsign">Sign that account in</button></div></details>
 <details><summary>Limits</summary><label class="check"><input type="checkbox" id="adjust">Lower quality by itself when the computer is busy</label>
 <label for="maxcpu">Most of the processor, percent. 0 is no limit</label><input type="number" id="maxcpu" min="0" max="100"><label for="maxgpu">Most of the graphics card, percent (NVIDIA). 0 is no limit</label><input type="number" id="maxgpu" min="0" max="100"><label for="maxdelay">Longest delay, milliseconds. 0 is no limit</label><input type="number" id="maxdelay" min="0" max="5000"></details>
+<section><h2>Headset and trackers</h2><label class="check"><input type="checkbox" id="hybrid">Use my headset, controllers and trackers from SteamVR</label><p id="vrstate"></p><div id="devices"></div><div id="parts"></div></section>
 <section><h2>Other computers</h2><label class="check"><input type="checkbox" id="link">Let my other computers join</label><div id="peers"></div></section>
 <p id="say" role="alert"></p>
 </div>

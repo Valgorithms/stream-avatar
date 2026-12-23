@@ -125,4 +125,4 @@ An avatar with 255,000 triangles took under 3 ms of processor time a picture for
 | Subtitles | real speech model, computer voices: 12% of words wrong |
 | Lips from sound | computer voices: about 93% of vowels right |
 
-**Not tested yet:** Windows 10 and 11 on a real desk, Spout2, tracking on graphics cards after the latest fix, moving between real chips, webcams and microphones as devices, hotkeys, real people's voices, VRChat, SteamVR, a headset, Twitch itself, a real Stream Deck, Whisper models, and an avatar exported from a VRChat project.
+**Not tested yet:** Windows 10 and 11 on a real desk, Spout2, tracking on graphics cards after the latest fix, moving between real chips, webcams and microphones as devices, hotkeys, real people's voices, VRChat, SteamVR, a headset and trackers (only pretend ones), Twitch itself, a real Stream Deck, Whisper models, and an avatar exported from a VRChat project.

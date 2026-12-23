@@ -2,6 +2,7 @@
 import copy
 import json
 import os
+import re
 import shutil
 
 from .models import home
@@ -26,6 +27,7 @@ DEFAULTS = {
         'steamvr': {'on': False, 'host': '127.0.0.1', 'port': 39570, 'headless': False, 'hands': 'auto'},
     },
     'osc_in': {'on': False, 'port': 39600},
+    'hybrid': {'on': False, 'prefer': {p: 'auto' for p in ('torso', 'head', 'leftArm', 'rightArm', 'legs', 'leftFingers', 'rightFingers')}, 'devices': {}},
     'link': {'on': False, 'port': 8766, 'code': '', 'screen_mbps': 18.0},
     'subtitles': {'on': False, 'input': 'same', 'whisper_folder': '', 'whisper_device': 'CPU', 'words': {}, 'block': [], 'hold_seconds': 0.0, 'say': True, 'save': False,
                   'lines': 2, 'size': 44, 'show_seconds': 4.0, 'position': 'bottom', 'font': '', 'color': '#ffffff', 'back': 'rgba(0,0,0,0.75)',
@@ -55,7 +57,7 @@ def merge(base, new, where=''):
         if k not in base:
             raise ConfigError(f'There is no setting called "{at}".')
         d = base[k]
-        if isinstance(d, dict) and k not in ('hotkeys', 'words'):
+        if isinstance(d, dict) and k not in ('hotkeys', 'words') and at != 'hybrid.devices':
             if not isinstance(v, dict):
                 raise ConfigError(f'"{at}" needs a group of settings.')
             out[k] = merge(d, v, at + '.')
@@ -63,6 +65,8 @@ def merge(base, new, where=''):
             if not isinstance(v, list) or len(v) > 8:
                 raise ConfigError('"sources" is a list of up to 8 inputs.')
             out[k] = [source(x) for x in v]
+        elif at == 'hybrid.devices':
+            out[k] = devices(d, v)
         elif k == 'actions':
             from .chat import actions
             out[k] = actions(v)
@@ -90,9 +94,33 @@ def merge(base, new, where=''):
         else:
             if not isinstance(v, str) or len(v) > 2000:
                 raise ConfigError(f'"{at}" needs text.')
+            if at.startswith('hybrid.prefer.') and v not in ('auto', 'devices', 'camera'):
+                raise ConfigError(f'"{at}" is one of: auto, devices, camera.')
             if CHOICES.get(k) and v not in CHOICES[k]:
                 raise ConfigError(f'"{at}" is one of: {", ".join(CHOICES[k])}.')
             out[k] = v
+    return out
+
+
+def devices(old, new):
+    """Choices for single headsets, controllers and trackers. None forgets one; what isn't named stays."""
+    from .trackers.hybrid import PART
+    allowed = {'use': ('auto', 'off'), 'part': ('auto', *(p for p in PART if p not in ('head', 'leftHand', 'rightHand')), 'leftHand', 'rightHand'), 'guess': ('auto', 'yes', 'no')}
+    if not isinstance(new, dict):
+        raise ConfigError('"hybrid.devices" is a list of devices, such as {"tracker-1a2b": {"part": "hips"}}.')
+    out = dict(old)
+    for id, c in new.items():
+        if c is None:
+            out.pop(id, None)
+            continue
+        if not re.fullmatch(r'[a-z]+-\w{1,20}', str(id)) or not isinstance(c, dict):
+            raise ConfigError(f'"{str(id)[:40]}" is not a device name. The names are on the control page and in "trackers".')
+        for k, v in c.items():
+            if v not in allowed.get(k, ()):
+                raise ConfigError(f'For a device, "{str(k)[:20]}" is one of: {", ".join(allowed[k])}.' if k in allowed else f'A device has "use", "part" and "guess", not "{str(k)[:20]}".')
+        out[id] = {**out.get(id, {}), **c}
+    if len(out) > 64:
+        raise ConfigError('That is more than 64 devices.')
     return out
 
 

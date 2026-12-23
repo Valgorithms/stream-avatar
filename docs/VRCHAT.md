@@ -20,6 +20,8 @@ VRChat accepts body trackers over the network, on the headset alone or through a
 
 Hips, chest, feet and knees come from the camera. Hands stay with the headset. If you keep turning away from your body, press **Recenter me**, or set `align` to `once`.
 
+To let the headset and the camera work as one body, see [HYBRID.md](HYBRID.md).
+
 ## On desktop
 
 VRChat's desktop mode has no full body tracking for anybody, whatever program sends it. What works is walking and faces:
@@ -35,7 +37,7 @@ VRChat's desktop mode has no full body tracking for anybody, whatever program se
 
 1. Install [Virtual Motion Tracker](https://github.com/gpsnmeajp/VirtualMotionTracker) (VMT), a free driver.
 2. Turn on `outputs.steamvr`. Trackers for the hips, feet, chest, knees and elbows appear.
-3. Line them up with your headset: in VMT Manager, set the room matrix, or use OpenVR Space Calibrator.
+3. With [hybrid mode](HYBRID.md) on, they line up with your headset by themselves. Without it, line them up: in VMT Manager, set the room matrix, or use OpenVR Space Calibrator.
 
 ## SteamVR without a headset (experimental)
 

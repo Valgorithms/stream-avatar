@@ -20,6 +20,8 @@ From then on, start both in any order. The laptop remembers the pairing and find
 
 To start it with the laptop, press Windows + R there, enter `shell:startup`, and put a shortcut to `help-main-computer.bat` in that folder.
 
+With a headset on, also tick **Use my headset, controllers and trackers from SteamVR**. Real devices then lead, and the webcam fills in your legs: [HYBRID.md](HYBRID.md).
+
 ## What you see
 
 **Tracking runs on** on the desktop's control page shows the laptop's NPU, how long a picture takes there and back, and which chip stands by.

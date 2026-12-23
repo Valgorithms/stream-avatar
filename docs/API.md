@@ -36,6 +36,15 @@ POST /api/v1/diagnose
 {}
 ```
 
+### `trackers`
+
+Headset, controllers and body trackers from SteamVR: what each is worn on, whether it leads, and which source moves each body part. Also how well they are lined up with the camera.
+
+```json
+POST /api/v1/trackers
+{}
+```
+
 ### `events`
 
 The last things that happened: cameras dropping, people found or lost, errors.
@@ -301,7 +310,7 @@ Use a ready-made group of settings. auto measures this computer and picks low, b
 
 | Field | Type | Needed | Meaning |
 |---|---|---|---|
-| `name` | string | yes | The preset. One of: `auto`, `low`, `balanced`, `high`, `desk`, `standing`, `small_room`, `low_light`, `several_people`, `wireless`, `game_beside`, `vrchat_and_laptop`, `seated`, `small_movements`, `head_and_face_only`, `full_strength`. |
+| `name` | string | yes | The preset. One of: `auto`, `low`, `balanced`, `high`, `desk`, `standing`, `small_room`, `low_light`, `several_people`, `wireless`, `game_beside`, `headset_and_camera`, `vrchat_and_laptop`, `seated`, `small_movements`, `head_and_face_only`, `full_strength`. |
 
 ```json
 POST /api/v1/preset
@@ -319,6 +328,36 @@ Change settings, for example {"tracking": {"smoothing": 1.5}}. Checked, saved, r
 ```json
 POST /api/v1/change_settings
 {"changes": {"tracking": {"smoothing": 1.2}}}
+```
+
+### `tracker`
+
+Use or ignore one device, or say where it is worn. With only an id, it goes back to automatic.
+
+| Field | Type | Needed | Meaning |
+|---|---|---|---|
+| `id` | string | yes | From "trackers". |
+| `use` | string | no | auto uses it whenever it works. One of: `auto`, `off`. |
+| `part` | string | no | Where it is worn. One of: `auto`, `hips`, `chest`, `leftFoot`, `rightFoot`, `leftKnee`, `rightKnee`, `leftElbow`, `rightElbow`, `leftHand`, `rightHand`. |
+| `guess` | string | no | yes: it only works its place out, so a camera that sees the part comes first. One of: `auto`, `yes`, `no`. |
+
+```json
+POST /api/v1/tracker
+{"id": "tracker-1a2b", "use": "off"}
+```
+
+### `prefer`
+
+Say what moves a body part first. auto: a device that measures it, then a camera that sees it, then a guess.
+
+| Field | Type | Needed | Meaning |
+|---|---|---|---|
+| `part` | string | yes | The body part. One of: `torso`, `head`, `leftArm`, `rightArm`, `legs`, `leftFingers`, `rightFingers`. |
+| `source` | string | yes | What comes first. One of: `auto`, `devices`, `camera`. |
+
+```json
+POST /api/v1/prefer
+{"part": "legs", "source": "camera"}
 ```
 
 ### `undo_settings`

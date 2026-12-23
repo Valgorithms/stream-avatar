@@ -65,6 +65,15 @@ Most of these are on the control page. All are in `data/settings.json`, and can 
 | `outputs.steamvr.hands` | `"auto"` | `auto`, `on` or `off`: send controllers. Auto does so without a headset only. |
 | `osc_in.on` | `false` | Take hands, face and controls from other programs. |
 | `osc_in.port` | `39600` | The port they send to. 1024 to 65535. |
+| `hybrid.on` | `false` | Use a headset, controllers and trackers from SteamVR together with the cameras. See [HYBRID.md](HYBRID.md). |
+| `hybrid.prefer.torso` | `"auto"` | What moves this part first: `auto`, `devices` or `camera`. |
+| `hybrid.prefer.head` | `"auto"` | What moves this part first: `auto`, `devices` or `camera`. |
+| `hybrid.prefer.leftArm` | `"auto"` | What moves this part first: `auto`, `devices` or `camera`. |
+| `hybrid.prefer.rightArm` | `"auto"` | What moves this part first: `auto`, `devices` or `camera`. |
+| `hybrid.prefer.legs` | `"auto"` | What moves this part first: `auto`, `devices` or `camera`. |
+| `hybrid.prefer.leftFingers` | `"auto"` | What moves this part first: `auto`, `devices` or `camera`. |
+| `hybrid.prefer.rightFingers` | `"auto"` | What moves this part first: `auto`, `devices` or `camera`. |
+| `hybrid.devices` | `{}` | Choices for single devices: `use`, `part` and `guess`. |
 | `link.on` | `false` | Let your other computers join. |
 | `link.port` | `8766` | The port they use. 1024 to 65535. |
 | `link.code` | `""` | The pairing code. Made by itself. |
@@ -141,6 +150,7 @@ Each is only a group of the settings above. Pick them on the control page, or wi
 | `several_people` | Other people walk through the picture: stay with the one being tracked. | `{"tracking": {"people": "hold"}}` |
 | `wireless` | Cameras or screens over Wi-Fi. | `{"link": {"screen_mbps": 10}}` |
 | `game_beside` | A game or VRChat runs on the same computer. | `{"fps": 30, "limits": {"adjust": true, "cpu_percent": 15, "gpu_percent": 85}}` |
+| `headset_and_camera` | A Quest or other headset through SteamVR leads, and the camera fills in what it can't see, such as your legs. See docs/HYBRID.md. | `{"hybrid": {"on": true, "prefer": {"torso": "auto", "head": "auto", "leftArm": "auto", "rightArm": "auto", "legs": "auto", "leftFingers": "auto", "rightFingers": "auto"}}, "tracking": {"lower_body": "auto", "track_fps": 30}}` |
 | `vrchat_and_laptop` | Webcam and VRChat on this computer, and tracking on a laptop's NPU. The graphics card stays free for VRChat. See docs/VRCHAT_AND_LAPTOP.md. | `{"link": {"on": true}, "fps": 30, "tracking": {"device": "auto", "model": "full", "track_fps": 30}, "limits": {"adjust": true, "cpu_percent": 15, "gpu_percent": 85}, "outputs": {"vrchat": {"on": true}}}` |
 | `seated` | Sitting or using a wheelchair: legs rest, and nothing asks you to walk. | `{"tracking": {"lower_body": "sit", "deadzone": {"legs": 3.0}}, "outputs": {"vrchat": {"walk": false}}}` |
 | `small_movements` | Turns small movements into bigger ones. | `{"tracking": {"smoothing": 1.4, "strength": {"head": 1.6, "torso": 1.6, "leftArm": 1.7, "rightArm": 1.7}}}` |

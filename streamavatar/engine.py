@@ -58,7 +58,7 @@ class App:
         self.preview = frames.Preview(self.hub)
         self.sources, self.trackers, self.outputs, self.layers = [], [], {}, {}
         self.renderer, self.cond, self.fresh, self._stop, self.last = None, threading.Condition(), False, False, None
-        self.device, self.team, self.link, self.on_mixed, self.chips = 'CPU', None, None, None, Chips(self.metrics)
+        self.device, self.team, self.link, self.on_mixed, self.chips, self.hybrid = 'CPU', None, None, None, Chips(self.metrics), None
         self.lock = threading.RLock()
         self.performer, self.osc, self.keys = Performer(), None, Keys()
         self.bus, self.plugins = Bus(self.metrics), {}
@@ -81,6 +81,7 @@ class App:
         self._chat()
         self._phones()
         self._plugins(PLUGINS)
+        self._hybrid()
         self._sources()
         threading.Thread(target=self._watch, name='governor', daemon=True).start()
         threading.Thread(target=self._loop, name='mixer', daemon=True).start()
@@ -91,6 +92,8 @@ class App:
     def stop(self):
         self._stop = True
         self.lips.stop()
+        if self.hybrid:
+            self.hybrid.stop()
         if self.hotkeys:
             self.hotkeys.stop()
         if self.chat:
@@ -157,7 +160,7 @@ class App:
             for name, s in zip(names, self.cfg['sources']):
                 src = Source(s['input'], s['rotate'], name, s['loop'], delay=s['delay_ms'] / 1000,
                              on_audio=self.lips.av_frame if self.cfg['audio']['input'].lower() == 'stream' and name == names[0] else None)
-                tr = Tracker(src, {**self.cfg['tracking'], 'device': self.device, 'fov': s['fov'], 'tilt': s['tilt']}, self.metrics, lambda _, m: self.on_motion('camera', m), name, self.team, self.helper)
+                tr = Tracker(src, {**self.cfg['tracking'], 'device': self.device, 'fov': s['fov'], 'tilt': s['tilt']}, self.metrics, lambda _, m: self.on_camera(m), name, self.team, self.helper)
                 self.sources.append(src)
                 tr.tune(self.governor.knobs())
                 self.trackers.append(tr)
@@ -450,6 +453,21 @@ class App:
         return {'file': p}
 
     # ---- motion
+    def on_camera(self, m):
+        h = self.hybrid
+        h.camera(m) if h else self.on_motion('camera', m)
+
+    def _hybrid(self):
+        """Headset, controllers and trackers from SteamVR, combined with the cameras."""
+        old, self.hybrid = self.hybrid, None
+        if old:
+            old.stop()
+            self.on_motion('camera', None)
+        if self.cfg['hybrid']['on']:
+            from .trackers.hybrid import Hybrid
+            from .trackers.reader import SteamVr
+            self.hybrid = Hybrid(self.cfg['hybrid'], self.cfg['tracking'], lambda m: self.on_motion('camera', m), self.metrics, lambda take: SteamVr(take, self.metrics), min(60, self.cfg['fps'])).start()
+
     def on_motion(self, name, m, priority=10, camera=True):
         with self.cond:
             self.layers[name] = (priority, m, camera)
@@ -571,6 +589,10 @@ class App:
                 if getattr(x, 'role', '') != 'screen':
                     x.stop()
             self._outputs()
+        if a['hybrid']['on'] != b['hybrid']['on'] or a['fps'] != b['fps'] and b['hybrid']['on']:
+            self._hybrid()
+        elif self.hybrid and (a['hybrid'] != b['hybrid'] or a['tracking'] != b['tracking']):
+            self.hybrid.set(b['hybrid'], b['tracking'])
         if a['osc_in'] != b['osc_in']:
             self._osc_in()
         if a['hotkeys'] != b['hotkeys']:
@@ -590,6 +612,8 @@ class App:
         if d.get('do') == 'recenter':
             for t in self.trackers:
                 t.recenter()
+            if self.hybrid:
+                self.hybrid.recenter()
             return {}
         if d.get('do') in ('stop_control', 'allow_control'):
             return self.performer.halt(d['do'] == 'stop_control')
@@ -628,7 +652,7 @@ class App:
                 mem[k] += q.memory_info().rss
             except psutil.Error:
                 self._ps.pop(p.pid, None)
-        return {'cameras': [{**s.status(), 'tracking': t.quality, 'device': t.pose.marks.device} for s, t in zip(self.sources, self.trackers)], 'chip': self.chip(),
+        return {'cameras': [{**s.status(), 'tracking': t.quality, 'device': t.pose.marks.device} for s, t in zip(self.sources, self.trackers)], 'chip': self.chip(), 'trackers': self.hybrid.status() if self.hybrid else None,
                 'camera_team': self.team.status() if self.team else {}, 'other_computers': self.link.status() if self.link else [],
                 'sound': self.lips.status(), 'quality': self.governor.status(), 'load': {k: round(v, 1) if isinstance(v, float) else v for k, v in getattr(self, 'load', {}).items()},
                 'chat': self.chat.status() if self.chat else None,

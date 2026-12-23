@@ -43,6 +43,7 @@ Parts are torso, head, leftArm, rightArm, legs, leftFingers, rightFingers and fa
 | `tracker.py` | one camera's loop: skips what didn't change |
 | `fusion.py` | several cameras: works out their places, hands over between them |
 | `solve.py`, `infer.py`, `filters.py`, `quat.py` | points to bones; hidden legs and the dead zone; smoothing; maths |
+| `trackers/` | devices from SteamVR: reading, lining up with the camera, who leads each part, the body in between |
 | `lips.py`, `lipfix.py` | sound to mouth shapes; matching an avatar's mouth |
 | `performer.py`, `moves.py`, `hotkeys.py` | commands, scripts, poses, recordings, keys |
 | `chat/` | viewers' actions; Twitch; subtitles in chat |

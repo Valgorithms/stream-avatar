@@ -18,7 +18,7 @@
 
 ## Installed by setup
 
-OpenVINO (Apache 2.0), PyAV with FFmpeg (BSD, FFmpeg LGPL/GPL), OpenCV (Apache 2.0), NumPy (BSD), aiohttp (Apache 2.0), python-osc (public domain), psutil (BSD), cryptography (Apache 2.0 or BSD), segno (BSD), SoundCard (BSD), mss (MIT), yt-dlp (Unlicense), keyring (MIT), nvidia-ml-py (BSD), ONNX Runtime (MIT), Python-SpoutGL (BSD) with Spout2 (BSD).
+OpenVINO (Apache 2.0), PyAV with FFmpeg (BSD, FFmpeg LGPL/GPL), OpenCV (Apache 2.0), NumPy (BSD), aiohttp (Apache 2.0), python-osc (public domain), psutil (BSD), cryptography (Apache 2.0 or BSD), segno (BSD), SoundCard (BSD), mss (MIT), yt-dlp (Unlicense), keyring (MIT), nvidia-ml-py (BSD), ONNX Runtime (MIT), Python-SpoutGL (BSD) with Spout2 (BSD), pyopenvr (BSD) with Valve's OpenVR (BSD).
 
 Nothing from the VRChat SDK is included. MediaPipe's code is not used; the way its models are fed follows Google's published pipeline.
 

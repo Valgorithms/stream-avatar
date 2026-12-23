@@ -16,6 +16,8 @@ PLACE = {
     'several_people': ('Other people walk through the picture: stay with the one being tracked.', {'tracking': {'people': 'hold'}}),
     'wireless': ('Cameras or screens over Wi-Fi.', {'link': {'screen_mbps': 10}}),
     'game_beside': ('A game or VRChat runs on the same computer.', {'fps': 30, 'limits': {'adjust': True, 'cpu_percent': 15, 'gpu_percent': 85}}),
+    'headset_and_camera': ('A Quest or other headset through SteamVR leads, and the camera fills in what it can\'t see, such as your legs. See docs/HYBRID.md.', {
+        'hybrid': {'on': True, 'prefer': {p: 'auto' for p in ('torso', 'head', 'leftArm', 'rightArm', 'legs', 'leftFingers', 'rightFingers')}}, 'tracking': {'lower_body': 'auto', 'track_fps': 30}}),
     'vrchat_and_laptop': ('Webcam and VRChat on this computer, and tracking on a laptop\'s NPU. The graphics card stays free for VRChat. See docs/VRCHAT_AND_LAPTOP.md.', {
         'link': {'on': True}, 'fps': 30, 'tracking': {'device': 'auto', 'model': 'full', 'track_fps': 30}, 'limits': {'adjust': True, 'cpu_percent': 15, 'gpu_percent': 85}, 'outputs': {'vrchat': {'on': True}}}),
 }

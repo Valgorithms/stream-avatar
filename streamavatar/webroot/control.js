@@ -10,7 +10,7 @@ async function post(path, body, quiet) {
 const get = path => fetch(path, { headers: { 'X-Key': key } }).then(r => r.json());
 const change = c => post('/api/config', c).then(d => { if (d.ok) { cfg = d.config; draw(); } });
 function draw() {
-  $('framing').value = cfg.framing; $('mirror').checked = cfg.mirror; $('control').checked = cfg.control.on; $('link').checked = cfg.link.on; $('lower').value = cfg.tracking.lower_body === 'sit' ? 'sit' : 'auto';
+  $('framing').value = cfg.framing; $('mirror').checked = cfg.mirror; $('control').checked = cfg.control.on; $('link').checked = cfg.link.on; $('hybrid').checked = cfg.hybrid.on; $('lower').value = cfg.tracking.lower_body === 'sit' ? 'sit' : 'auto';
   const put = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
   put('delay', cfg.audio.delay_ms); put('maxcpu', cfg.limits.cpu_percent); put('maxgpu', cfg.limits.gpu_percent); put('maxdelay', cfg.limits.delay_ms); put('client', cfg.chat.client_id);
   put('hotkeys', Object.entries(cfg.hotkeys).map(([k, v]) => `${k} = ${v}`).join('\n')); $('adjust').checked = cfg.limits.adjust; $('phones').checked = cfg.phones.on; $('phonebox').hidden = !cfg.phones.on; $('chat').checked = cfg.chat.on;
@@ -37,6 +37,7 @@ function status(s) {
   $('speed').replaceChildren(...rows.map(r => { const tr = el('tr'); tr.append(el('td', r[0]), el('td', r[1])); return tr; }));
   const snd = s.sound; $('lips').textContent = snd.input === 'off' ? '' : snd.measured_delay_ms !== null ? `${snd.state}. Your picture runs ${snd.measured_delay_ms} ms behind the sound.` : snd.state;
   const p = Object.entries(s.control.playing).map(([k, v]) => `${k} ${v.name}`); $('playing').textContent = s.control.stopped ? 'Stopped. Tick the box again to allow it.' : p.length ? 'Playing: ' + p.join(', ') : 'Nothing playing';
+  trackers(s.trackers);
   const list = s.other_computers.map(c => el('div', `${c.name}: ${c.role === 'worker' ? `lends its ${c.lends.kind ?? 'chip'} (${c.lends.name ?? '?'}), ${c.in_use ? `in use, ${c.whole_picture_ms} ms a picture there and back` : 'not used: ' + c.why_not}` : c.role === 'tracker' ? 'tracks its own camera' : 'shows the avatar'}. Network: usually ${c.network.usual_ms} ms, at times ${c.network.often_ms} ms${[c.network.here, c.network.there].includes('Wi-Fi') ? ', over Wi-Fi' : ''}`));
   if (cfg?.link.on) { const h = el('p'); h.append('On the other computer run ', el('code', `python -m streamavatar help --code ${cfg.link.code}`), '. The code is needed the first time only.'); list.push(h); }
   $('peers').replaceChildren(...list);
@@ -47,6 +48,25 @@ function status(s) {
   $('chatcode').replaceChildren(); if (c?.code) { const a = el('a', 'twitch.tv'); a.href = c.code.open; a.target = '_blank'; a.rel = 'noreferrer'; $('chatcode').append('Open ', a, ' and check that it shows ', el('code', c.code.code)); }
 }
 // ---- chat actions
+const PLACES = [['auto', 'Find out by itself'], ['hips', 'Hips'], ['chest', 'Chest'], ['leftFoot', 'Left foot'], ['rightFoot', 'Right foot'], ['leftKnee', 'Left knee'], ['rightKnee', 'Right knee'], ['leftElbow', 'Left elbow'], ['rightElbow', 'Right elbow'], ['leftHand', 'Left hand'], ['rightHand', 'Right hand']];
+const BODY = [['torso', 'Hips and chest'], ['head', 'Head'], ['leftArm', 'Left arm'], ['rightArm', 'Right arm'], ['legs', 'Legs'], ['leftFingers', 'Left fingers'], ['rightFingers', 'Right fingers']];
+let shownTrackers = '';
+function trackers(t) {
+  const a = t?.lined_up; $('vrstate').textContent = !t ? '' : `SteamVR: ${t.steamvr}.${a.done ? ` Lined up with the camera to about ${a.usual_distance_cm} cm.` : t.devices.length ? ' Move a little in view of the camera, so both can be lined up.' : ''}`;
+  if ($('devices').contains(document.activeElement) || $('parts').contains(document.activeElement)) return;  // don't pull an open list away
+  const now = JSON.stringify([t?.devices.map(d => [d.id, d.state, d.worn_on, d.battery_percent]), t?.parts, cfg?.hybrid]); if (now === shownTrackers) return; shownTrackers = now;
+  $('devices').replaceChildren(...(t?.devices ?? []).map(d => {
+    const mine = cfg.hybrid.devices[d.id] ?? {}, e = el('div', undefined, 'row dev'), use = el('input'), l = el('label', undefined, 'check'); use.type = 'checkbox'; use.checked = mine.use !== 'off'; use.onchange = () => { use.blur(); post('/api/v1/tracker', { id: d.id, ...mine, use: use.checked ? 'auto' : 'off' }).then(again); };
+    l.append(use, `${d.name}${d.worn_on ? ', ' + d.worn_on : ''}: ${d.state}${d.guess ? ', only a guess' : ''}${d.battery_percent !== null ? `, battery ${d.battery_percent}%` : ''}`); e.append(l);
+    if (d.kind === 'tracker') { const w = option(PLACES, mine.part ?? 'auto'); w.setAttribute('aria-label', 'Worn on'); w.onchange = () => { w.blur(); post('/api/v1/tracker', { id: d.id, ...mine, part: w.value }).then(again); }; e.append(w); }
+    return e;
+  }));
+  $('parts').replaceChildren(...(t?.devices.length ? BODY : []).map(([k, name]) => {
+    const p = t.parts[k], e = el('div', undefined, 'row'), w = option([['auto', 'Best source first'], ['devices', 'Devices first'], ['camera', 'Camera first']], p.prefer); w.setAttribute('aria-label', name); w.onchange = () => { w.blur(); post('/api/v1/prefer', { part: k, source: w.value }).then(again); };
+    e.append(el('span', `${name}: ${p.from.map(f => t.devices.find(d => d.id === f)?.name ?? (f === 'guess' ? 'guessed' : f)).join(', ')}`), w); return e;
+  }));
+}
+const again = async d => { if (d.ok) { cfg = await get('/api/config'); shownTrackers = ''; } };
 const option = (list, v) => { const e = el('select'); for (const [k, t] of list) e.append(new Option(t, k)); e.value = v; return e; };
 function act(a = { on: 'chat', match: '', run: '', who: 'everyone', cooldown: 10, at_least: 0 }) {
   const d = el('div', undefined, 'act'), on = option([['chat', 'Chat word'], ['reward', 'Channel points'], ['cheer', 'Bits'], ['sub', 'Sub'], ['follow', 'Follow'], ['raid', 'Raid']], a.on), match = el('input'), run = el('input'), row = el('div', undefined, 'row');
@@ -71,6 +91,7 @@ $('framing').onchange = e => change({ framing: e.target.value }); $('mirror').on
 $('recenter').onclick = () => post('/api/action', { do: 'recenter' }); $('fix').onclick = () => post('/api/v1/fix_lips').then(d => { if (d.ok) $('say').textContent = d.problems_now.length ? `Matched. ${d.problems_now.length} problems are left; see Problems.` : 'Mouth and eyes are matched.'; });
 $('mic').onchange = e => change({ audio: { input: e.target.value } }); $('delay').onchange = e => change({ audio: { delay_ms: +e.target.value } });
 $('control').onchange = e => post('/api/action', { do: e.target.checked ? 'allow_control' : 'stop_control' }).then(() => change({ control: { on: e.target.checked } })); $('stop').onclick = () => post('/api/action', { do: 'stop_control' }).then(() => change({ control: { on: false } }));
+$('hybrid').onchange = e => change({ hybrid: { on: e.target.checked } });
 $('link').onchange = e => change({ link: { on: e.target.checked } });
 for (const id of ['power', 'place', 'body']) $(id).onchange = async e => { const name = e.target.value; e.target.value = ''; if (name) { $('say').textContent = ''; const d = await post('/api/v1/preset', { name }); if (d.ok) { cfg = await get('/api/config'); draw(); $('say').textContent = `Settings changed to ${d.preset.replaceAll('_', ' ')}.`; } } };
 $('undo').onclick = () => post('/api/undo').then(d => { if (d.ok) { cfg = d.config; draw(); } });

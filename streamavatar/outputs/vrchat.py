@@ -82,7 +82,10 @@ class VrChat:
         if self.cfg['trackers'] and m.joints:
             turns = world_turns(m.bones)
             n = 8 if self.cfg['elbows'] else 6
+            there = m.extra.get('covered', ())  # a real tracker already tells VRChat about these
             for i, (joint, bone, _) in enumerate(PARTS[:n], 1):
+                if joint in there:
+                    continue
                 out.append(message(f'/tracking/trackers/{i}/position', *u(m.joints[joint])))
                 out.append(message(f'/tracking/trackers/{i}/rotation', *[float(x) for x in Q.unity_euler(Q.unity(turns[bone]))]))
             align, now = self.cfg['align'], time.monotonic()

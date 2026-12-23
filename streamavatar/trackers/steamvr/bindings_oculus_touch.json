@@ -1,0 +1,13 @@
+{
+  "controller_type": "oculus_touch",
+  "name": "Stream Avatar fingers",
+  "description": "Reads your fingers. No buttons are used.",
+  "bindings": {
+    "/actions/main": {
+      "skeleton": [
+        {"output": "/actions/main/in/left_hand", "path": "/user/hand/left/input/skeleton/left"},
+        {"output": "/actions/main/in/right_hand", "path": "/user/hand/right/input/skeleton/right"}
+      ]
+    }
+  }
+}

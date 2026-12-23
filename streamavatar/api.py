@@ -151,9 +151,25 @@ def _save_pose(app, d):
 SIDE = ('string', False, 'Which hand: the avatar\'s own left or right.', ('left', 'right'))
 SECS = ('number', False, 'How long it lasts.')
 
+def _trackers(app):
+    return app.hybrid.status() if app.hybrid else {'steamvr': 'off', 'devices': [], 'parts': {}, 'how': 'Turn on the "hybrid" setting to use a headset and trackers from SteamVR.'}
+
+
+def _tracker(app, d):
+    c = {k: d[k] for k in ('use', 'part', 'guess') if k in d}
+    app.change({'hybrid': {'devices': {d['id']: c or None}}}, 'you' if WHO.by == 'you' else 'a program')
+    return _trackers(app)
+
+
+def _prefer(app, d):
+    app.change({'hybrid': {'prefer': {d['part']: d['source']}}}, 'you' if WHO.by == 'you' else 'a program')
+    return _trackers(app)
+
+
 # ---- look
 op('status', 'read', 'Everything measured right now: cameras, tracking quality, outputs, speed, CPU and memory.')(lambda app, d: _status(app))
 op('diagnose', 'read', 'Problems found and what to do about each, in plain words. Some carry a setting_change that fixes them.')(lambda app, d: app.diagnose())
+op('trackers', 'read', 'Headset, controllers and body trackers from SteamVR: what each is worn on, whether it leads, and which source moves each body part. Also how well they are lined up with the camera.')(lambda app, d: _trackers(app))
 op('events', 'read', 'The last things that happened: cameras dropping, people found or lost, errors.')(lambda app, d: {'events': list(app.metrics.events)})
 op('settings', 'read', 'All current settings. The pairing code is left out.')(lambda app, d: app.safe_settings())
 op('avatar', 'read', 'What is known about the loaded avatar: format, mouth shapes, expressions, and problems found with its lip sync.')(lambda app, d: app.avatar_report())
@@ -198,6 +214,10 @@ op('preset', 'settings', 'Use a ready-made group of settings. auto measures this
     lambda app, d: app.preset(d['name'], 'you' if WHO.by == 'you' else 'a program'))
 op('change_settings', 'settings', 'Change settings, for example {"tracking": {"smoothing": 1.5}}. Checked, saved, recorded, and undoable. "control", "link", "chat", "phones", "subtitles" and "hotkeys" are for the person only.', {'changes': {'tracking': {'smoothing': 1.2}}}, changes=('object', True, 'Only the settings to change.'))(
     lambda app, d: _change(app, d['changes']))
+op('tracker', 'settings', 'Use or ignore one device, or say where it is worn. With only an id, it goes back to automatic.', {'id': 'tracker-1a2b', 'use': 'off'}, id=('string', True, 'From "trackers".'), use=('string', False, 'auto uses it whenever it works.', ('auto', 'off')),
+   part=('string', False, 'Where it is worn.', ('auto', 'hips', 'chest', 'leftFoot', 'rightFoot', 'leftKnee', 'rightKnee', 'leftElbow', 'rightElbow', 'leftHand', 'rightHand')), guess=('string', False, 'yes: it only works its place out, so a camera that sees the part comes first.', ('auto', 'yes', 'no')))(_tracker)
+op('prefer', 'settings', 'Say what moves a body part first. auto: a device that measures it, then a camera that sees it, then a guess.', {'part': 'legs', 'source': 'camera'}, part=('string', True, 'The body part.', ('torso', 'head', 'leftArm', 'rightArm', 'legs', 'leftFingers', 'rightFingers')),
+   source=('string', True, 'What comes first.', ('auto', 'devices', 'camera')))(_prefer)
 op('undo_settings', 'settings', 'Put back what a program\'s last settings change replaced.')(lambda app, d: _undo(app))
 op('recenter', 'settings', 'Take the next moment as standing in the middle, looking ahead, face at rest.')(lambda app, d: app.action({'do': 'recenter'}))
 op('fix_lips', 'settings', 'Match the avatar\'s mouth and eye shapes by itself and save that for this avatar. The avatar file is not changed.')(lambda app, d: app.fix_lips())

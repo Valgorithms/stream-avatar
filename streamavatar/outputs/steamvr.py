@@ -29,22 +29,30 @@ class SteamVr:
     name = 'SteamVR'
 
     def __init__(self, cfg):
-        self.cfg, self.osc, self.frames, self.walk = cfg, Osc(cfg['host'], cfg['port']), 0, Walker()
+        self.cfg, self.osc, self.frames, self.walk, self.to_vr = cfg, Osc(cfg['host'], cfg['port']), 0, Walker(), None
         self.hands = cfg['headless'] if cfg['hands'] == 'auto' else cfg['hands'] == 'on'
 
     def _pose(self, index, kind, p, q):
+        if self.to_vr:  # lined up with a real headset: straight into SteamVR's own space, with nothing to calibrate
+            p, q = self.to_vr(p, q)
+            return message('/VMT/Raw/Driver', index, kind, 0.0, *[float(x) for x in p], *[float(x) for x in q])
         return message('/VMT/Room/Unity', index, kind, 0.0, *u(p), *[float(x) for x in Q.unity(q)])
 
     def send(self, m):
         if not m.joints:
             return
         turns = world_turns(m.bones)
-        out = [self._pose(i, 7, m.joints[j], turns[b]) for i, (j, b, _) in enumerate(PARTS, 1)]
-        if self.cfg['headless']:
+        # Where a real device is worn, SteamVR already has it, so ours is switched off there.
+        there, self.to_vr = m.extra.get('covered', ()), m.extra.get('to_vr')
+        out = [self._pose(i, 0 if j in there else 7, m.joints[j], turns[b]) for i, (j, b, _) in enumerate(PARTS, 1)]
+        if self.cfg['headless'] and 'head' not in there:
             out.append(self._pose(HEAD, 1, m.joints['head'] + (0, 0.08, 0.08), turns['head']))
         if self.hands:
             axes, jump = self.walk.step(m, time.monotonic())
             for s, i, kind in (('left', LEFT, 5), ('right', RIGHT, 6)):
+                if s + 'Wrist' in there:
+                    out.append(self._pose(i, 0, m.joints[s + 'Wrist'], Q.ID))
+                    continue
                 sign = 1 if s == 'left' else -1
                 # A controller points along the fingers with its face up; the hand bone lies along the arm, palm down.
                 grip = Q.mul(turns[s + 'Hand'], Q.align((0, 0, 1), (1, 0, 0), (sign, 0, 0), (0, 0, -sign)))

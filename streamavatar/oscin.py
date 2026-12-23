@@ -28,6 +28,16 @@ _ARKIT = {n.lower(): n for n in FACE_NAMES}
 CONTROLS = ('move_x', 'move_y', 'turn', 'jump', 'menu')
 
 
+def curled(side, curls):
+    """Finger bones from five strengths: thumb to little finger, 0 open to 1 closed."""
+    d, out = -1 if side == 'left' else 1, {}
+    for f, c in zip(('Thumb', 'Index', 'Middle', 'Ring', 'Little'), curls):
+        c = min(1, max(0, c))
+        for j, k in ((('Metacarpal', .35), ('Proximal', .6), ('Distal', .7)) if f == 'Thumb' else (('Proximal', 1.35), ('Intermediate', 1.6), ('Distal', 1.0))):
+            out[f'{side}{f}{j}'] = Q.axis((0, d, 0) if f == 'Thumb' else (0, 0, d), c * k)
+    return out
+
+
 class OscIn:
     def __init__(self, port, metrics, host='127.0.0.1'):
         self.s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -69,11 +79,7 @@ class OscIn:
             s = a[2]
             if a[3] == 'curl' and len(p) >= 5:
                 g = part(s + 'Fingers')
-                d = -1 if s == 'left' else 1
-                for f, c in zip(('Thumb', 'Index', 'Middle', 'Ring', 'Little'), p):
-                    c = min(1, max(0, num(c)))
-                    for j, k in ((('Metacarpal', .35), ('Proximal', .6), ('Distal', .7)) if f == 'Thumb' else (('Proximal', 1.35), ('Intermediate', 1.6), ('Distal', 1.0))):
-                        g['bones'][f'{s}{f}{j}'] = Q.axis((0, d, 0) if f == 'Thumb' else (0, 0, d), c * k)
+                g['bones'].update(curled(s, [num(c) for c in p[:5]]))
                 g['t'] = now
             elif a[3] == 'turn' and len(p) >= 4:
                 q = np.array([num(x) for x in p[:4]])

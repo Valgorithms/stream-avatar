@@ -38,6 +38,20 @@ def findings(s, cfg, metrics=None):
             add('info', f"The chip on {c['name']} is not used right now: {c['why_not']}.", 'Nothing is needed. This computer tracks by itself and tries again.')
         if c.get('on_battery') and (c.get('battery_percent') or 0) < 40:
             add('warning', f"{c['name']} runs on its battery, at {c['battery_percent']}%.", 'Plug it in.')
+    vr = s.get('trackers') or {}
+    ds = vr.get('devices', [])
+    for d in ds:
+        if d['state'] == 'where is it worn?':
+            add('info', f"{d['name']} ({d['id']}) is there, but not used: the app doesn't know where you wear it.", 'Stand up straight in view of the camera for a few seconds, or pick the place on the control page.')
+        if d['state'] == 'disagrees':
+            add('warning', f"{d['name']} ({d['id']}) is about {d['off_from_camera_cm']} cm from where everything else says it should be, so it is left out for now.", 'Check that it sits tight and is worn where the control page says. Then stand still for a moment and press Recenter me.')
+        if d['battery_percent'] is not None and d['battery_percent'] < 15 and d['state'] != 'gone':
+            add('warning', f"{d['name']} ({d['id']}) has {d['battery_percent']}% battery left.", 'Charge it soon. The camera takes over when it stops.')
+    guessed = [d for d in ds if d['guess'] and d['state'] in ('standing by', 'leading')]
+    if guessed and any(o.get('output') in ('VRChat', 'SteamVR (VMT)') for o in s['outputs']):
+        add('info', 'Your headset program also sends guessed legs to VRChat, so the camera\'s legs stay out of VRChat.', 'To use the camera\'s legs there, switch off leg trackers in Virtual Desktop.')
+    if ds and vr['lined_up']['usual_distance_cm'] and vr['lined_up']['usual_distance_cm'] > 15 and s['cameras']:
+        add('warning', f"The headset and the camera disagree by about {vr['lined_up']['usual_distance_cm']} cm.", 'Set your height in the settings, and walk a few steps in view of the camera.')
     chip = s.get('chip') or {}
     want, used = chip.get('setting', 'auto'), chip.get('in_use', [])
     if 'stopped working' in chip.get('because', ''):
