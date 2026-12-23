@@ -133,6 +133,13 @@ def test_raw_poses_leave_your_moves_alone(tmp_path):
     assert abs(p.motion(time.monotonic()).bones['leftUpperArm'][0]) > 0.99
 
 
+def test_a_raw_pose_works_by_itself(tmp_path):
+    p = Performer(Library(str(tmp_path)))
+    p.pose_raw({'bones': {'head': [0, 1, 0, 0]}, 'arkit': {'jawOpen': .7}}, 'ai')
+    m = p.motion(time.monotonic())
+    assert m.bones['head'][1] > .99 and m.arkit == {'jawOpen': .7} and m.live['head'] == m.live['face'] == 1
+
+
 def test_nothing_lasts_for_ever(app):
     app.cfg.change({'control': {'on': True}}, save=False)
     with pytest.raises(ValueError, match='ordinary number'):
@@ -279,6 +286,11 @@ def test_strangers_on_the_network_cannot_pile_up(port, until):
             s.close()
     finally:
         ls.stop()
+
+
+def test_starting_twice_says_so(app, tmp_path):
+    p = subprocess.run([sys.executable, '-m', 'streamavatar', '--headless', '--avatar', 'off', '--config', str(tmp_path / 't.json'), '--set', json.dumps({'port': app.cfg['port']})], cwd=ROOT, capture_output=True, text=True, timeout=40)
+    assert p.returncode == 1 and 'already running' in p.stderr and 'Traceback' not in p.stderr
 
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='signals differ; close the window by hand')

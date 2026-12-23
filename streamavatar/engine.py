@@ -109,7 +109,8 @@ class App:
             o.stop()
         if self.link:
             self.link.stop()
-        self.server.stop()
+        if self.server:
+            self.server.stop()
 
     def _draw(self):
         c = self.cfg

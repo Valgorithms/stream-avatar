@@ -68,20 +68,14 @@ def start(argv):
         cfg.change({'avatar': 'off'}, save=False)
     done = leave_cleanly()
     app = App(cfg, a.software)
+    problem = None
     try:
         app.start()
-    except KeyboardInterrupt:
-        app.stop()
-        return done()
-    except RuntimeError as e:
-        app.stop()
-        sys.exit(str(e))
-    print(f'Control page: {app.server.page}', flush=True)
-    if a.open:
-        import webbrowser
-        webbrowser.open(app.server.page)
-    end = time.time() + (a.seconds or (8 if a.check else 1e12))
-    try:
+        print(f'Control page: {app.server.page}', flush=True)
+        if a.open:
+            import webbrowser
+            webbrowser.open(app.server.page)
+        end = time.time() + (a.seconds or (8 if a.check else 1e12))
         half = time.time() + 5
         while time.time() < end:
             time.sleep(0.2)
@@ -95,8 +89,12 @@ def start(argv):
             print(json.dumps(app.status(), indent=1))
     except KeyboardInterrupt:
         pass
+    except RuntimeError as e:
+        problem = str(e)
     app.stop()
     done()
+    if problem:
+        sys.exit(problem)
 
 
 # ---- other computers

@@ -409,7 +409,7 @@ class Performer:
                 face['ih' if v == '-' else v] = .2 if v == '-' else .8
             m.live['face'] = 1.0
         m.expr = face
-        if not m.live:
+        if not m.live and self.raw is None:
             return None
         if m.live.get('face') and not m.expr.get('blinkLeft'):
             m.expr['blinkLeft'] = m.expr['blinkRight'] = blink(now)

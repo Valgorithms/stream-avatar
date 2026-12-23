@@ -51,7 +51,10 @@ export class Stage {
   // Draw smaller and stretch, to save the graphics card. The picture's size for OBS stays the same.
   setScale(k) { if (k !== (this.scale ?? 1)) { this.scale = k; this.resize(this.w, this.h); } }
   // Show or hide parts of the avatar by their name in the file, such as a hat.
-  show(list) { if (!this.vrm) return; for (const [n, on] of Object.entries(list ?? {})) this.vrm.scene.traverse(o => { if (o.name === n) o.visible = on; }); }
+  show(list) { if (!this.vrm) return; for (const [n, on] of Object.entries(list ?? {})) this.pieces().forEach(o => { if (this.named(o) === n) o.visible = on; }); }
+  // The loader renames a part that shares its name with a bone (Head becomes Head_1). People should see their own name for it.
+  named(o) { return o.userData.name || o.name; }
+  pieces() { const s = new Set(); this.vrm.scene.traverse(o => { if (o.isMesh) s.add(o.parent?.isGroup && o.parent !== this.vrm.scene && o.parent.parent ? o.parent : o); }); return [...s]; }
   // Put other pictures on the materials, by material name. An empty list puts the avatar's own back.
   async skin(list) {
     if (!this.vrm) return; const want = list ?? {}, loader = new THREE.TextureLoader(), mats = new Set(); this.ownMaps ??= new Map(); this.skinNow = want;
@@ -65,7 +68,7 @@ export class Stage {
   }
   materials() { const s = new Set(); this.vrm.scene.traverse(o => { if (o.isMesh) for (const m of [o.material].flat()) if (m.name) s.add(m.name.replace(/ \(Outline\)$/, '')); }); return [...s]; }
   triangles() { let n = 0; this.vrm.scene.traverse(o => { if (o.isMesh) n += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3; }); return Math.round(n); }
-  parts() { const s = new Set(); this.vrm.scene.traverse(o => { if (o.isMesh) { const p = o.parent?.isGroup && o.parent !== this.vrm.scene && o.parent.parent ? o.parent : o; if (p.name) s.add(p.name); } }); return [...s]; }
+  parts() { return [...new Set(this.pieces().map(o => this.named(o)).filter(Boolean))]; }
   async load(url) {
     const loader = new GLTFLoader(); loader.register(p => new VRMLoaderPlugin(p));
     const gltf = await loader.loadAsync(url); const vrm = gltf.userData.vrm;
@@ -79,7 +82,8 @@ export class Stage {
     const y = n => this.bones[n]?.getWorldPosition(new V()).y ?? 0;
     this.rest = { hips: this.bones.hips.position.clone(), hipY: y('hips'), headY: y('head'),
       foot: Math.min(y('leftFoot'), y('rightFoot')), toe: this.bones.leftToes ? Math.min(y('leftToes'), y('rightToes')) : null };
-    this.expr = {}; this.exprNow = {}; this.look = [0, 0];
+    this.rest.top = new THREE.Box3().setFromObject(vrm.scene).max.y;
+    this.expr = {}; this.exprNow = {}; this.arkNow = {}; this.look = [0, 0];
     const names = new Set((vrm.expressionManager?.expressions ?? []).map(e => e.expressionName));
     this.morph = new Map();
     vrm.scene.traverse(o => { if (o.morphTargetDictionary) for (const [k, i] of Object.entries(o.morphTargetDictionary)) { const l = k.toLowerCase(); if (!this.morph.has(l)) this.morph.set(l, []); this.morph.get(l).push([o, i]); } });
@@ -87,9 +91,10 @@ export class Stage {
     this.exprNames = new Set([...names].filter(n => { const e = vrm.expressionManager.getExpression(n); return (e._binds ?? e.binds ?? []).length > 0; }));
     this.groundOffset = 0; this.first = true; this.profile = {};
     this.jaw = vrm.humanoid.getNormalizedBoneNode('jaw');
+    this.fullFace = ['jawOpen', 'mouthFunnel', 'mouthPucker'].every(n => this.has(n));
     return { ...this.measure(), parts: this.parts(), materials: this.materials(), triangles: this.triangles(), name: vrm.meta?.name ?? vrm.meta?.title ?? 'avatar', version: this.v0 ? 'VRM 0.x' : 'VRM 1.0', bones: Object.keys(this.bones).length,
       expressions: [...this.exprNames], shapeKeys: this.morph.size, springBones: vrm.springBoneManager?.joints?.size ?? 0,
-      height: new THREE.Box3().setFromObject(vrm.scene).max.y };
+      height: this.rest.top };
   }
   setState(s) { this.interval = this.state ? Math.min(0.2, Math.max(0.01, s.t - this.state.t)) : 0.033; this.state = s; }
   // How much each shape moves the mesh, and where, so the app can spot missing, empty, swapped or copied ones.
@@ -115,6 +120,15 @@ export class Stage {
       measured[n] = r;
     }
     return { shapes, measured, jaw: !!this.vrm.humanoid.getNormalizedBoneNode('jaw') };
+  }
+  has(n) { return this.exprNames.has(n) || this.morph.has(n.toLowerCase()); }
+  // Shape keys that stand in for a missing expression. Face tracking must not write to them as well.
+  standIns() {
+    if (this.standFor !== this.profile || this.standVrm !== this.vrm) {
+      this.standFor = this.profile; this.standVrm = this.vrm; this.stand = new Set();
+      for (const n in MORPHS) { const k = this.profile.map?.[n]?.toLowerCase() ?? (this.exprNames.has(n) ? null : MORPHS[n].find(m => this.morph.has(m))); if (k) this.stand.add(k); }
+    }
+    return this.stand;
   }
   setExpression(name, v) {
     v = Math.min(1, v * (this.profile.gain?.[name] ?? 1)); const own = this.profile.map?.[name];
@@ -145,16 +159,25 @@ export class Stage {
     // Face
     const e = { ...(s.expr ?? {}) };
     if (!this.exprNames.has('blinkLeft') && !this.profile.map?.blinkLeft && !MORPHS.blinkLeft.some(m => this.morph.has(m)) && e.blinkLeft !== undefined) { e.blink = Math.min(e.blinkLeft, e.blinkRight); delete e.blinkLeft; delete e.blinkRight; }
+    // An avatar with the 52 face shapes gets those from tracking. The five vowels on top would open the mouth twice.
+    const ark = s.arkit ?? {};
+    if (this.fullFace && Object.keys(ark).some(n => /^(jaw|mouth)/.test(n))) for (const n of ['aa', 'ih', 'ou', 'ee', 'oh']) e[n] = 0;
     const ea = this.smooth ? 1 - Math.exp(-dt / 0.025) : 1;
     for (const n of new Set([...Object.keys(e), ...Object.keys(this.exprNow)])) { this.exprNow[n] = (this.exprNow[n] ?? 0) + ((e[n] ?? 0) - (this.exprNow[n] ?? 0)) * ea; this.setExpression(n, this.exprNow[n]); }
-    if (s.arkit) for (const [n, v] of Object.entries(s.arkit)) { const l = n.toLowerCase(); if (this.exprNames.has(n)) this.vrm.expressionManager.setValue(n, v); else if (this.morph.has(l) && !Object.values(MORPHS).flat().includes(l)) for (const [o, i] of this.morph.get(l)) o.morphTargetInfluences[i] = v; }
+    for (const n of new Set([...Object.keys(ark), ...Object.keys(this.arkNow)])) {
+      const l = n.toLowerCase(); if (/^eyeblink/.test(l) && s.expr?.blinkLeft !== undefined) continue; // the eyelids follow blinkLeft and blinkRight, which are tuned to the person
+      // A value that is no longer sent has gone to nothing: let it fade, or the face would freeze in its last shape.
+      const v = ark[n] ?? this.arkNow[n] * (1 - ea), w = v < 0.002 ? 0 : v; if (w) this.arkNow[n] = w; else delete this.arkNow[n];
+      if (this.exprNames.has(n)) this.vrm.expressionManager.setValue(n, w); else if (this.morph.has(l) && (this.fullFace && l === 'jawopen' || !this.standIns().has(l))) for (const [o, i] of this.morph.get(l)) o.morphTargetInfluences[i] = w;
+    }
     if (this.profile.jaw && this.jaw) this.jaw.quaternion.setFromAxisAngle(new V(1, 0, 0), (this.v0 ? -1 : 1) * this.profile.jaw * Math.PI / 180 * Math.min(1, ['aa', 'oh', 'ee', 'ih', 'ou'].reduce((t, k, i) => t + (this.exprNow[k] ?? 0) * [1, .8, .6, .35, .4][i], 0)));
     if (this.vrm.lookAt && s.look) { this.look[0] += (s.look[0] - this.look[0]) * ea; this.look[1] += (s.look[1] - this.look[1]) * ea; this.vrm.lookAt.autoUpdate = false; this.vrm.lookAt.yaw = this.look[0]; this.vrm.lookAt.pitch = this.look[1]; this.vrm.lookAt.applier?.applyYawPitch(this.look[0], this.look[1]); }
     this.vrm.update(this.smooth ? Math.min(dt, 0.05) : dt);
   }
   frame() {
     if (this.fixedCamera) return; const r = this.rest ?? { headY: 1.4 }, H = r.headY * 1.12;
-    const [lo, hi] = { full: [-0.03 * H, 1.06 * H], half: [0.5 * H, 1.05 * H], face: [0.8 * H, 1.04 * H] }[this.framing] ?? [0, H];
+    let [lo, hi] = { full: [-0.03 * H, 1.06 * H], half: [0.5 * H, 1.05 * H], face: [0.8 * H, 1.04 * H] }[this.framing] ?? [0, H];
+    hi = Math.max(hi, Math.min(r.top ?? 0, r.headY * 1.5) + 0.01 * H); // tall ears, horns and hats stay in the picture
     const span = (hi - lo) / this.orbit.zoom, mid = (hi + lo) / 2 + this.orbit.height * H;
     const d = span / 2 / Math.tan(this.camera.fov * Math.PI / 360), y = this.orbit.yaw;
     this.camera.position.set(Math.sin(y) * d, mid, Math.cos(y) * d); this.camera.lookAt(0, mid, 0);

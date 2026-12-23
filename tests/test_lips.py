@@ -51,11 +51,16 @@ def test_a_match_fixes_what_was_missing():
     assert 'not connected' in text(info) and 'not connected' not in text(info, p)
 
 
-def without_mouth(src, dst):
-    """The sample avatar as a bad export would leave it: the shapes are there, but nothing points to them."""
+def without_mouth(src, dst, rename=None):
+    """The sample avatar as a bad export would leave it: the shapes are there, but nothing points to them.
+    rename: new names for shape keys, and for the part called Face."""
     b = open(src, 'rb').read()
     n, = struct.unpack_from('<I', b, 12)
     j = json.loads(b[20:20 + n])
+    if rename:
+        for m in j['meshes']:
+            m['extras']['targetNames'] = [rename.get(x.rsplit('_', 1)[-1] if '_MTH_' in x else x, x) for x in m['extras']['targetNames']]
+        j['nodes'][1]['name'] = rename['Face']
     e = j['extensions']['VRMC_vrm']['expressions']['preset']
     for k in ('aa', 'ih', 'ou', 'ee', 'oh', 'blink', 'blinkLeft', 'blinkRight'):
         e.pop(k, None)
@@ -90,6 +95,38 @@ def test_a_real_avatar_with_a_broken_mouth(until, tmp_path):
         time.sleep(1.5)
         y = shot()
         assert (np.abs(x - y).max(2) > 25).sum() > 15
+    finally:
+        a.stop()
+
+
+@pytest.mark.skipif(not find(), reason='needs Edge or Chrome')
+def test_an_avatar_with_the_tracking_shapes(until, tmp_path):
+    f = str(tmp_path / 'full.vrm')
+    without_mouth(os.path.join(ROOT, 'sample.vrm'), f, {'A': 'jawOpen', 'U': 'mouthFunnel', 'O': 'mouthPucker', 'Surprised': 'vrc.v_aa', 'Face': 'J_Bip_C_Head'})
+    a = make(free(), free(), avatar=f).start()
+    try:
+        until(lambda: a.server.stage_info.get('ok'), 30)
+        assert 'J_Bip_C_Head' in a.server.stage_info['parts']  # shares its name with a bone, and still goes by it
+        a.change({'framing': 'face', 'idle': False})
+
+        def shot(pictures=6, **face):
+            n, end = a.hub.n, time.monotonic() + 20
+            while a.hub.n < n + pictures and time.monotonic() < end:  # keeps sending, as tracking does
+                a.performer.pose_raw({'bones': {'head': [0, 0, 0, 1]}, 'live': {'head': 1, 'face': 1}, **{**face, 'expr': {'blinkLeft': 0, 'blinkRight': 0, **face.get('expr', {})}}}, 'you')
+                a.preview.get()
+                time.sleep(.03)
+            return np.frombuffer(a.hub.frame[4], np.uint8).reshape(180, 320, 4).astype(int)
+        differ = lambda x, y: int((np.abs(x - y).max(2) > 25).sum())
+        shot(30)  # the hair settles; after that it still stirs by up to 35 points
+        shut = shot()
+        wide = shot(arkit={'jawOpen': 1})
+        assert differ(shut, wide) > 80
+        assert differ(wide, shot(arkit={'jawOpen': 1}, expr={'aa': 1})) < 40  # the vowel does not open it a second time
+        assert differ(shut, shot(expr={'aa': 1})) > 60  # and works by itself, as for a say command
+        shot(arkit={'jawOpen': 1})
+        assert differ(shut, shot()) < 40  # nothing sent any more: the mouth must not stay open
+        a.performer.run('hide J_Bip_C_Head', 'you')
+        until(lambda: differ(shut, shot()) > 200, 10)
     finally:
         a.stop()
 
