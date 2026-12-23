@@ -16,6 +16,8 @@ PLACE = {
     'several_people': ('Other people walk through the picture: stay with the one being tracked.', {'tracking': {'people': 'hold'}}),
     'wireless': ('Cameras or screens over Wi-Fi.', {'link': {'screen_mbps': 10}}),
     'game_beside': ('A game or VRChat runs on the same computer.', {'fps': 30, 'limits': {'adjust': True, 'cpu_percent': 15, 'gpu_percent': 85}}),
+    'vrchat_and_laptop': ('Webcam and VRChat on this computer, and tracking on a laptop\'s NPU. The graphics card stays free for VRChat. See docs/VRCHAT_AND_LAPTOP.md.', {
+        'link': {'on': True}, 'fps': 30, 'tracking': {'device': 'auto', 'model': 'full', 'track_fps': 30}, 'limits': {'adjust': True, 'cpu_percent': 15, 'gpu_percent': 85}, 'outputs': {'vrchat': {'on': True}}}),
 }
 BODY = {
     'seated': ('Sitting or using a wheelchair: legs rest, and nothing asks you to walk.', {'tracking': {'lower_body': 'sit', 'deadzone': {'legs': 3.0}}, 'outputs': {'vrchat': {'walk': False}}}),

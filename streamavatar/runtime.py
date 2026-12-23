@@ -132,7 +132,8 @@ class Model:
 class Shared:
     """A model that may run on another computer. Goes back to this one the moment that is slow or gone."""
 
-    def __init__(self, local, kind, helper, metrics):
+    def __init__(self, local, kind, helper, metrics, size='full'):
+        self.size = size
         self.local, self.kind, self.helper, self.metrics, self.shape, self.path = local, kind, helper, metrics, local.shape, local.path
 
     @property
@@ -143,7 +144,7 @@ class Shared:
         p = self.helper(self.kind)
         if p is not None:
             try:
-                r = p.ask(self.kind, crop)
+                r = p.ask(self.kind, crop, size=self.size)
                 self.metrics.count('done on another computer')
                 self.metrics.time(f'{self.kind} on {p.name}', p.trip[self.kind])
                 return r

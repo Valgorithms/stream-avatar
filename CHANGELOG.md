@@ -5,6 +5,9 @@
 - Tracking runs on the NPU by default, moves to a graphics chip when speed needs it, and goes back. Without an NPU, the best measured chip is used. The control page says which one and why.
 - Every chip's answers are checked. One that is wrong is not used, even when you pick it.
 - Intel graphics: full precision, since 3D points were 25 cm off without it. NVIDIA: the hand model no longer needs a step the card can't do. Both still need a run on real chips.
+- A lent chip is tried out before it gets work, is used only while a whole picture there and back fits, and hands over in the middle of a picture when it goes quiet. The pairing survives restarts. The control page names a slow network and who is on Wi-Fi. `bench --helper` measures it.
+- Preset and guide for VRChat on one computer with tracking on a laptop's NPU.
+- `/ws/pose` gives every pose to your own programs, with a guide.
 - `bench` shows each model that fails with its full error, tracks on every usable chip, and tries moving between them.
 - Avatars with the 52 face tracking shapes: the mouth no longer freezes in its last shape when the face is lost, and vowels no longer open it a second time.
 - Starting the app twice says so in one line.

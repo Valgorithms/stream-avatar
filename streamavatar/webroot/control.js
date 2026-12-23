@@ -33,12 +33,12 @@ function status(s) {
     return li;
   }));
   const t = s.timings_ms, rows = [['Pictures tracked a second', s.per_second.poses ?? 0], ['Pictures sent out a second', s.per_second['frames out'] ?? 0], ['Camera to finished picture', t['camera to picture'] ? `${t['camera to picture'].middle} ms` : '-'],
-    ['Tracking one picture', t['tracking total'] ? `${t['tracking total'].middle} ms` : '-'], ['CPU, share of one core', `${s.cpu_percent_of_one_core.app}% tracking, ${s.cpu_percent_of_one_core.renderer}% drawing`], ['Tracking runs on', s.cameras.length ? `${s.chip.name}: ${s.chip.because}` : '-']];
+    ['Tracking one picture', t['tracking total'] ? `${t['tracking total'].middle} ms` : '-'], ['CPU, share of one core', `${s.cpu_percent_of_one_core.app}% tracking, ${s.cpu_percent_of_one_core.renderer}% drawing`], ['Tracking runs on', s.cameras.length ? s.chip.lent ? `${s.chip.lent.kind} on ${s.chip.lent.from} (${s.chip.lent.name}), ${s.chip.lent.whole_picture_ms} ms a picture there and back. ${s.chip.name} stands by` : `${s.chip.name}: ${s.chip.because}` : '-']];
   $('speed').replaceChildren(...rows.map(r => { const tr = el('tr'); tr.append(el('td', r[0]), el('td', r[1])); return tr; }));
   const snd = s.sound; $('lips').textContent = snd.input === 'off' ? '' : snd.measured_delay_ms !== null ? `${snd.state}. Your picture runs ${snd.measured_delay_ms} ms behind the sound.` : snd.state;
   const p = Object.entries(s.control.playing).map(([k, v]) => `${k} ${v.name}`); $('playing').textContent = s.control.stopped ? 'Stopped. Tick the box again to allow it.' : p.length ? 'Playing: ' + p.join(', ') : 'Nothing playing';
-  const list = s.other_computers.map(c => el('div', `${c.name}: ${c.role}, ${(c.hardware ?? []).map(h => h.name).join(', ')}, network ${c.network_ms} ms`));
-  if (cfg?.link.on) { const h = el('p'); h.append('On the other computer run ', el('code', `python -m streamavatar help --code ${cfg.link.code}`)); list.push(h); }
+  const list = s.other_computers.map(c => el('div', `${c.name}: ${c.role === 'worker' ? `lends its ${c.lends.kind ?? 'chip'} (${c.lends.name ?? '?'}), ${c.in_use ? `in use, ${c.whole_picture_ms} ms a picture there and back` : 'not used: ' + c.why_not}` : c.role === 'tracker' ? 'tracks its own camera' : 'shows the avatar'}. Network: usually ${c.network.usual_ms} ms, at times ${c.network.often_ms} ms${[c.network.here, c.network.there].includes('Wi-Fi') ? ', over Wi-Fi' : ''}`));
+  if (cfg?.link.on) { const h = el('p'); h.append('On the other computer run ', el('code', `python -m streamavatar help --code ${cfg.link.code}`), '. The code is needed the first time only.'); list.push(h); }
   $('peers').replaceChildren(...list);
   const low = [...s.quality.processor.lowered, ...s.quality.graphics.lowered]; $('lowered').textContent = low.length ? `Lowered for now, because of ${s.quality.processor.because || s.quality.graphics.because}: ${low.join(', ')}.` : '';
   $('record').textContent = s.control.recording ? 'Stop recording' : 'Record'; $('phonesay').textContent = s.phones?.joined.length ? `Joined: ${s.phones.joined.map(n => 'phone ' + n).join(', ')}` : '';

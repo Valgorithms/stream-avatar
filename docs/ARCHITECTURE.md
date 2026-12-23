@@ -80,6 +80,7 @@ One Edge or Chrome process shows one page, in a window or hidden. It loads the V
 | Phone page, port 8768 | your network, when on | code in the link; can only send pictures |
 | Link, port 8766 | your network, when on | pairing code; AES-GCM with a key from scrypt |
 | `listen:` inputs | your network, while one is added | none: anybody there can send it a picture. Only you can add one |
+| `/ws/pose` | this computer | read key; shows movement only |
 | Raw stream, port 9550 | this computer | none |
 
 The local server also refuses other web pages (Origin) and other host names (Host), so a page in your browser can't reach it.

@@ -20,7 +20,7 @@ class Server:
         self.app, self.port = app, app.cfg['port']
         self.token = secrets.token_urlsafe(24)
         self.stage, self.stage_info, self.stage_stats, self.last_need = None, {}, {}, None
-        self.viewers = set()
+        self.viewers, self.readers = set(), []
         self.loop, self.ready, self.error, self.limits = None, threading.Event(), None, {}
         self._thread = threading.Thread(target=self._run, name='server', daemon=True)
 
@@ -71,6 +71,7 @@ class Server:
         R.add_get('/ws/deck', self._deck)
         R.add_get('/subtitles', self._page('subtitles.html'))
         R.add_get('/ws/view', self._view)
+        R.add_get('/ws/pose', self._pose)
         runner = web.AppRunner(a, access_log=None)
         try:
             self.loop.run_until_complete(runner.setup())
@@ -93,7 +94,7 @@ class Server:
         if req.host.split(':')[0] not in ('127.0.0.1', 'localhost'):
             raise web.HTTPForbidden(text='This address is for this computer only.')
         origin = req.headers.get('Origin')
-        if origin and origin not in (self.address, f'http://localhost:{self.port}') and not (req.path == '/ws/deck' and self._deck_key(req)):
+        if origin and origin not in (self.address, f'http://localhost:{self.port}') and not (req.path == '/ws/deck' and self._deck_key(req)) and not (req.path == '/ws/pose' and self._pose_key(req)):
             raise web.HTTPForbidden(text='Requests from other web pages are refused.')
         p = req.path
         if p.startswith('/api/v1/') or p == '/metrics':
@@ -249,6 +250,51 @@ class Server:
                     self.viewers.discard(w)
         if self.loop and self.viewers:
             asyncio.run_coroutine_threadsafe(go(), self.loop)
+
+    # ---- the pose, for programs of your own
+    def _pose_key(self, req):
+        return self.allowed(req) or self.app.keys.level(req.query.get('key', '') or req.headers.get('X-Key', '')) >= 0
+
+    async def _pose(self, req):
+        ws = web.WebSocketResponse(max_msg_size=1024, heartbeat=20)
+        await ws.prepare(req)
+        if not self._pose_key(req):
+            await ws.close(code=4003, message=b'The key is missing or wrong. Keys are in data/api-keys.json.')
+            return ws
+        if len(self.readers) >= 8:
+            await ws.close(code=4004, message=b'Eight programs are reading already.')
+            return ws
+        me = {'new': asyncio.Event(), 'pose': None, 'of': 'avatar' if req.query.get('of') == 'avatar' else 'you'}
+        self.readers.append(me)
+
+        async def send():
+            while not ws.closed:
+                await me['new'].wait()  # a slow reader misses poses in between and always gets the newest
+                me['new'].clear()
+                await ws.send_str(me['pose'])
+        job = asyncio.ensure_future(send())
+        try:
+            async for _ in ws:
+                pass
+        finally:
+            job.cancel()
+            self.readers.remove(me)
+        return ws
+
+    def wants(self, of):
+        return any(r['of'] == of for r in list(self.readers))
+
+    def to_readers(self, of, m):
+        d = m.message()
+        d['joints'] = {k: [round(float(x), 4) for x in v] for k, v in m.joints.items()} if m.joints else None
+        t = json.dumps(d, separators=(',', ':'))
+
+        def go():
+            for r in self.readers:
+                if r['of'] == of:
+                    r['pose'] = t
+                    r['new'].set()
+        self.loop.call_soon_threadsafe(go)
 
     async def _metrics(self, req):
         return web.Response(text=self.app.metrics.prometheus())

@@ -101,20 +101,17 @@ def start(argv):
 def _join(p):
     p.add_argument('--host', help='the main computer\'s address; left out, it is looked for on the network')
     p.add_argument('--port', type=int, default=None, help='the main computer\'s port (8766)')
-    p.add_argument('--code', required=True, help='the pairing code from the main computer\'s control page')
+    p.add_argument('--code', help='the pairing code from the main computer\'s control page; needed the first time only')
     p.add_argument('--name', help='what to call this computer')
 
 
-def _where(a):
-    if a.host:
-        return a.host, a.port or 8766
-    from .link import find
-    print('Looking for the main computer...', flush=True)
-    f = find(8)
-    if not f:
-        sys.exit('No main computer was found. Turn on "Let other computers help" there, allow the app through its firewall, or give its address with --host.')
-    print(f'Found it at {f[0]}.', flush=True)
-    return f[0], a.port or f[1]
+def _who(a):
+    """(host, port, code, name) for a Helper. The code is remembered after the first time."""
+    from .link import paired
+    code = a.code or (paired() or {}).get('code')
+    if not code:
+        sys.exit('This computer is not paired yet. Start again with --code and the pairing code from the main computer\'s control page.')
+    return a.host, a.port, code, a.name
 
 
 def _serve(h):
@@ -131,10 +128,10 @@ def help_(argv):
     _join(p)
     p.add_argument('--device', default='auto', help='auto, NPU, GPU or CPU')
     p.add_argument('--limit', type=int, default=100, help='most percent of the time to spend on it')
-    p.add_argument('--model', default='full', choices=('lite', 'full', 'heavy'), help='the body model; use the same as the main computer')
+    p.add_argument('--model', default='full', choices=('lite', 'full', 'heavy'), help='the body model to load first; the main computer asks for the one it needs')
     a = p.parse_args(argv)
     from .link import Worker
-    w = Worker(*_where(a), a.code, a.name, device=a.device, limit=a.limit, size=a.model)
+    w = Worker(*_who(a), keep=True, device=a.device, limit=a.limit, size=a.model)
     print(f'Lending: {w.device}', flush=True)
     _serve(w)
 
@@ -146,7 +143,7 @@ def track(argv):
     p.add_argument('--device', default='auto', help='auto, NPU, GPU or CPU')
     a = p.parse_args(argv)
     from .link import RemoteTracker
-    _serve(RemoteTracker(*_where(a), a.code, a.name, inputs=a.input, device=a.device))
+    _serve(RemoteTracker(*_who(a), keep=True, inputs=a.input, device=a.device))
 
 
 def screen(argv):
@@ -156,7 +153,7 @@ def screen(argv):
     p.add_argument('--raw-port', type=int, default=9550)
     a = p.parse_args(argv)
     from .link import Screen
-    _serve(Screen(*_where(a), a.code, a.name, spout=a.spout_name, port=a.raw_port))
+    _serve(Screen(*_who(a), keep=True, spout=a.spout_name, port=a.raw_port))
 
 
 # ---- the rest
@@ -175,6 +172,7 @@ def bench(argv):
     p = argparse.ArgumentParser(prog='streamavatar bench', description='Measure how fast each chip in this computer tracks, and what it costs.')
     p.add_argument('video', nargs='?', help='a video of a person; left out, the bundled one is used')
     p.add_argument('--quick', action='store_true')
+    p.add_argument('--helper', action='store_true', help='on the main computer: compare tracking with and without the chip your other computer lends')
     p.add_argument('--json', metavar='FILE', help='save the numbers too')
     from .bench import main as go
     go(p.parse_args(argv))

@@ -4,27 +4,37 @@
   tracker  has its own camera, tracks there, and sends only the movement (its video never leaves it)
   screen   receives the finished picture and offers it there as Spout2 or a raw stream
 
+A lent chip is tried out before it gets real work, is used only while the whole trip fits, and hands its work
+back in the middle of a picture when it goes quiet. `Peer.judge` decides.
+
 The main computer listens only when "link" is on. Everything is encrypted with a key made from a
 pairing code, so a device without the code can neither read nor send anything.
 """
+import itertools
 import json
 import os
 import queue
+import re
 import secrets
 import socket
 import struct
+import sys
 import threading
 import time
+from collections import deque
 
 import numpy as np
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
+from . import models, runtime
+
 MAGIC = b'SAV1'
 BEACON = 8767
 LIMIT = 24 << 20
-SLOW = 28  # ms; a helper that takes longer than this is no help
+SLOW = 28  # ms for a whole picture, when nothing better is known; a helper that takes longer is no help
+LATE = 0.08  # seconds before an answer is given up
 ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 
 
@@ -116,32 +126,126 @@ class Clock:
         return theirs - self.offset
 
 
+def line(sock):
+    """How this end of a connection reaches the network: {'kind': 'Wi-Fi', 'cable' or 'same computer', 'mbit'}."""
+    import psutil
+    try:
+        me = sock.getsockname()[0].removeprefix('::ffff:')
+        for name, addresses in psutil.net_if_addrs().items():
+            if any(a.address.split('%')[0] == me for a in addresses):
+                s = psutil.net_if_stats().get(name)
+                kind = 'same computer' if me.startswith('127.') else 'Wi-Fi' if re.search(r'wi-?fi|wlan|wireless|^wl', name, re.I) else 'cable'
+                return {'kind': kind, 'mbit': s.speed if s and kind != 'same computer' else 0}
+    except (OSError, psutil.Error, AttributeError):
+        pass
+    return {'kind': 'unknown', 'mbit': 0}
+
+
+def middle(v, at=0.5):
+    v = sorted(v)
+    return v[min(len(v) - 1, int(len(v) * at))] if v else 0.0
+
+
 class Peer:
     def __init__(self, pipe, info, addr):
         self.pipe, self.info, self.addr, self.clock = pipe, info, addr, Clock()
         self.name, self.role = str(info.get('name', addr))[:40], info.get('role')
-        self.asked = {}
-        self.waiting, self.next, self.trip, self.bad_until, self.jobs, self.lost = {}, 0, {}, 0.0, 0, 0
+        self.waiting, self.ids, self.trip, self.work, self.jobs, self.lost = {}, itertools.count(1), {}, {}, 0, 0
+        self.fit, self.why, self.probe_at, self.fails, self.over, self.since = False, 'it is being tried out', 0.0, 0, None, 0.0
+        self.pings, self.drops, self.power, self.line = deque(maxlen=60), deque(maxlen=50), None, line(pipe.s) if hasattr(pipe, 's') else {}
+        self.lends = info.get('lends') or {}
 
-    def ask(self, kind, crop, timeout=0.08):
+    def whole(self):
+        """Milliseconds for one picture there and back: the body, then face and hands side by side. None before it was tried."""
+        t = self.trip
+        return t['pose'] + max(t.get('face', 0), t.get('hand', 0)) if 'pose' in t else None
+
+    def drop(self, why):
+        """Take the work back. The chip is tried again soon, and later each time that fails."""
+        self.fit, self.why, self.over = False, why, None
+        self.fails += 1
+        self.probe_at = time.monotonic() + min(30, 2 ** (self.fails - 1))
+
+    def probe(self, size='full'):
+        """Try the chip on made-up cut-outs, while real tracking stays here."""
+        side = {'pose': 256, 'face': 256, 'hand': 224}
+        pic = {k: np.random.default_rng(n).integers(0, 255, (n, n, 3), np.uint8) // 3 + 60 for k, n in side.items()}
+        got = {k: [] for k in side}
+        for i in range(6):  # the first ones may wait for the chip to wake up, so the middle counts
+            got['pose'].append(self._timed('pose', pic['pose'], size))
+            ts = [threading.Thread(target=lambda k: got[k].append(self._timed(k, pic[k], size)), args=(k,)) for k in ('face', 'hand', 'hand')]
+            [t.start() for t in ts]
+            [t.join() for t in ts]
+        if any(x is None for v in got.values() for x in v[len(v) // 3:]):
+            return False
+        self.trip = {k: middle([x for x in v if x is not None]) for k, v in got.items()}
+        return True
+
+    def _timed(self, kind, pic, size):
+        t = time.monotonic()
+        try:
+            self.ask(kind, pic, 1.0, size, True)
+        except (OSError, ValueError):
+            return None
+        return (time.monotonic() - t) * 1000
+
+    def judge(self, room, metrics, size='full'):
+        """Once a second. room: (most milliseconds a whole picture may take, why not more)."""
+        now, (most, reason) = time.monotonic(), room
+        if self.fit:
+            w = self.whole()
+            if w <= most * 1.15:
+                self.over = None
+                if self.fails and now - self.since > 60:
+                    self.fails = 0
+                return
+            self.over = now if self.over is None else self.over
+            if now - self.over >= 2 or most <= 0:
+                self.drop(reason if most <= 0 else f'a picture takes {w:.0f} ms there and back, and {reason}')
+                metrics.event('info', f'Tracking moved back from {self.name}: {self.why}.')
+            return
+        if now < self.probe_at:
+            return
+        if most <= 0:
+            self.why = reason
+            return
+        if not self.probe(size):
+            was, seen = self.why, self.fails
+            self.drop('it does not answer in time')
+            if was != self.why or not seen:
+                metrics.event('warning', f"{self.name}'s chip is not used: {self.why}.")
+        elif self.whole() > most:
+            text = f'a picture takes {self.whole():.0f} ms there and back, and {reason}'
+            if self.why.split(' ms ')[-1] != text.split(' ms ')[-1]:
+                metrics.event('info', f"{self.name}'s chip is not used: {text}.")
+            self.drop(text)
+        else:
+            self.fit, self.why, self.over, self.since = True, '', None, now
+            metrics.event('info', f"Tracking runs on {self.name}'s {self.lends.get('kind') or 'chip'} now ({self.whole():.0f} ms a picture there and back).")
+
+    def ask(self, kind, crop, timeout=None, size='full', trying=False):
         """Have the other computer run a model on one cut-out. Raises when it takes too long."""
         import cv2
         t = time.monotonic()
+        timeout = timeout or min(LATE, max(0.03, 4 * self.trip.get(kind, 20) / 1000))
         ok, j = cv2.imencode('.jpg', crop[:, :, ::-1], [cv2.IMWRITE_JPEG_QUALITY, 92, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444])
-        self.next += 1
-        i, q = self.next, queue.SimpleQueue()
+        i, q = next(self.ids), queue.SimpleQueue()
         self.waiting[i] = q
         try:
-            self.pipe.send({'do': 'run', 'id': i, 'model': kind}, j)
+            self.pipe.send({'do': 'run', 'id': i, 'model': kind, 'size': size}, j)
             head, data = q.get(timeout=timeout)
         except (queue.Empty, OSError) as e:
-            self.lost += 1
-            self.bad_until = time.monotonic() + 5
+            if not trying:
+                self.lost += 1
+                self.drops.append(time.monotonic())
+                if self.fit:
+                    self.drop('an answer came too late')
             raise Broken('too slow') from e
         finally:
             self.waiting.pop(i, None)
         if 'error' in head:
-            self.bad_until = time.monotonic() + (0.5 if head['error'] == 'busy' else 30)
+            if self.fit and not trying:
+                self.drop('it is at the limit set there' if head['error'] == 'busy' else head['error'])
             raise Broken(head['error'])
         out, at = [], 0
         for shape in head['shapes']:
@@ -149,15 +253,30 @@ class Peer:
             out.append(np.frombuffer(data, np.float32, n, at).reshape(shape))
             at += n * 4
         ms = (time.monotonic() - t) * 1000
-        old = self.trip.get(kind, SLOW)
-        self.trip[kind] = ms if old >= SLOW else old * 0.9 + ms * 0.1  # after a slow spell, only the new answer counts
-        self.asked[kind] = time.monotonic()
-        self.jobs += 1
+        if 'ms' in head:
+            self.work[kind] = self.work.get(kind, head['ms']) * 0.9 + float(head['ms']) * 0.1
+        if not trying:
+            self.trip[kind] = self.trip.get(kind, ms) * 0.9 + ms * 0.1
+            self.jobs += 1
         return out
+
+    def network(self):
+        """Round trips of small messages: the best, the usual, and what one in twenty takes at least. Milliseconds."""
+        v = [x * 1000 for x in self.pings]
+        lately = [t for t in self.drops if time.monotonic() - t < 300]
+        return {'best_ms': round(min(v, default=0), 1), 'usual_ms': round(middle(v), 1), 'often_ms': round(middle(v, 0.95), 1), 'measured': len(v), 'late_answers_in_5_minutes': len(lately),
+                'here': self.line.get('kind', 'unknown'), 'there': (self.info.get('line') or {}).get('kind', 'unknown'), 'mbit_here': self.line.get('mbit', 0), 'mbit_there': (self.info.get('line') or {}).get('mbit', 0)}
+
+    def lending(self):
+        if self.role != 'worker':
+            return {}
+        w = self.whole()
+        return {'lends': {k: self.lends.get(k) for k in ('kind', 'name')}, 'in_use': self.fit, 'why_not': self.why, 'whole_picture_ms': round(w, 1) if w else None, 'chip_ms': {k: round(v, 1) for k, v in self.work.items()},
+                'on_battery': (self.power or {}).get('on_battery'), 'battery_percent': (self.power or {}).get('percent')}
 
     def status(self):
         return {'name': self.name, 'role': self.role, 'address': self.addr, 'hardware': self.info.get('hardware'), 'round_trip_ms': {k: round(v, 1) for k, v in self.trip.items()},
-                'network_ms': round(self.clock.rtt * 1000, 1), 'jobs': self.jobs, 'lost': self.lost, 'sent_mb': round(self.pipe.sent / 1e6, 1), 'received_mb': round(self.pipe.received / 1e6, 1)}
+                'network_ms': round(self.clock.rtt * 1000, 1), 'network': self.network(), **self.lending(), 'jobs': self.jobs, 'lost': self.lost, 'sent_mb': round(self.pipe.sent / 1e6, 1), 'received_mb': round(self.pipe.received / 1e6, 1)}
 
 
 class LinkServer:
@@ -218,13 +337,18 @@ class LinkServer:
             self.known = [x for x in self.known if x.name != p.name][-20:] + [p]
             self.app.metrics.event('info', f'{p.name} joined as {p.role}.')
             threading.Thread(target=self._ping, args=(p,), daemon=True).start()
+            if p.role == 'worker':
+                threading.Thread(target=self._judge, args=(p,), daemon=True).start()
             if p.role == 'screen':
                 threading.Thread(target=self._show, args=(p,), daemon=True).start()
             while not self._stop:
                 h, data = pipe.recv()
                 do = h.get('do')
                 if do == 'pong':
-                    p.clock.add(h['sent'], h['now'], time.monotonic())
+                    now = time.monotonic()
+                    p.clock.add(h['sent'], h['now'], now)
+                    p.pings.append(now - h['sent'])
+                    p.power = h.get('power') or p.power
                 elif do == 'result':
                     q = p.waiting.get(h['id'])
                     if q:
@@ -241,6 +365,7 @@ class LinkServer:
                     self.joining.remove(addr)
             if p in self.peers:
                 self.peers.remove(p)
+                p.fit = False
                 self.app.metrics.event('warning', f'{p.name} left. Its work moves back to this computer.')
                 if p.role == 'tracker':
                     self.app.on_link_motion(p, None)
@@ -252,6 +377,13 @@ class LinkServer:
             except OSError:
                 return
             time.sleep(1)
+
+    def _judge(self, p):
+        """Decides whether a lent chip gets the work. The app says how long a whole picture may take."""
+        while p in self.peers and not self._stop:
+            room = getattr(self.app, 'lend_room', lambda: (SLOW, f'more than {SLOW} ms is too long'))
+            p.judge(room(), self.app.metrics, getattr(self.app, 'body_model', 'full'))
+            time.sleep(1 if p.fit else 0.25)
 
     def _show(self, p):
         from .packed import Packer
@@ -272,10 +404,9 @@ class LinkServer:
                 self.app.hub.sinks.remove(p)
 
     def helper(self, kind):
-        """The quickest healthy worker for a model, or None."""
-        now = time.monotonic()
-        w = [p for p in self.peers if p.role == 'worker' and p.bad_until < now and (p.trip.get(kind, 0) < SLOW or now - p.asked[kind] > 2)]  # a slow one gets another chance now and then
-        return min(w, key=lambda p: p.trip.get(kind, 5), default=None)
+        """The lent chip that gets the work, or None. An NPU before anything else, then the quickest."""
+        w = [p for p in list(self.peers) if p.role == 'worker' and p.fit]
+        return min(w, key=lambda p: (p.lends.get('kind') != 'NPU', p.whole()), default=None)
 
     def status(self):
         return [p.status() for p in list(self.peers)]
@@ -311,46 +442,109 @@ def find(wait=5):
 
 
 def hardware():
-    from .runtime import devices
-    return [{'kind': d['kind'], 'name': d['name']} for d in devices()]
+    return [{'kind': d['kind'], 'name': d['name']} for d in runtime.devices()]
+
+
+def power():
+    """Whether this computer runs on its battery, or None when it has none."""
+    import psutil
+    try:
+        b = psutil.sensors_battery()
+    except (AttributeError, OSError, RuntimeError):
+        return None
+    return {'on_battery': not b.power_plugged, 'percent': round(b.percent)} if b else None
+
+
+def stay_awake(on):
+    """Ask Windows not to fall asleep by itself while this program works for the other computer. Closing the lid still does it."""
+    if sys.platform == 'win32':
+        import ctypes
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000001 if on else 0x80000000)
+
+
+def paired():
+    """What the last successful pairing on this computer was, so nobody has to type the code again."""
+    try:
+        with open(os.path.join(models.root(), 'paired.json'), encoding='utf-8') as f:
+            d = json.load(f)
+        return {'host': str(d['host']), 'port': int(d['port']), 'code': str(d['code'])}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 class Helper:
-    """Base for the programs that join a main computer. Reconnects for as long as it runs."""
+    """Base for the programs that join a main computer. Reconnects for as long as it runs.
+
+    Without a host it looks for the main computer, also again when that got a new address. keep: remember the pairing."""
     role = 'worker'
 
-    def __init__(self, host, port, code, name=None):
-        self.host, self.port, self.code, self.name = host, port, code, name or socket.gethostname()
-        self.pipe, self._stop, self.state = None, False, 'starting'
+    def __init__(self, host, port, code, name=None, keep=False):
+        self.host, self.port, self.code, self.name = host, port or 8766, code, name or socket.gethostname()
+        self.pipe, self._stop, self.state, self.look, self.keep, self.last = None, False, 'starting', not host, keep, None
+        old = paired() if self.look else None
+        if old and clean(old['code']) == clean(code):
+            self.host, self.port = old['host'], old['port']
 
     def hello(self):
-        return {'role': self.role, 'name': self.name, 'hardware': hardware()}
+        return {'role': self.role, 'name': self.name, 'hardware': hardware(), 'line': line(self.pipe.s)}
+
+    def _find(self):
+        f = find(2.5)
+        if f:
+            if f[0] != self.host:
+                print(f'Found the main computer at {f[0]}.', flush=True)
+            self.host, self.port = f
+        elif not self.host:
+            raise Broken('Waiting for the main computer. It has to run Stream Avatar with "Let my other computers join" ticked.')
+
+    def _remember(self):
+        p = os.path.join(models.root(), 'paired.json')
+        try:
+            with open(p + '.new', 'w', encoding='utf-8') as f:
+                json.dump({'host': self.host, 'port': self.port, 'code': self.code}, f)
+            os.chmod(p + '.new', 0o600)
+            os.replace(p + '.new', p)
+        except OSError:
+            pass
 
     def run(self):
         wait = 0.5
         while not self._stop:
+            in_ = False
             try:
+                if self.look and (not self.host or self.state not in ('starting', 'connected')):
+                    self._find()
                 s = socket.create_connection((self.host, self.port), 5)
                 self.pipe = Pipe(s, self.code, False)
                 self.pipe.send(self.hello())
                 self.pipe.recv()
+                in_ = True
                 s.settimeout(6)
                 self.state, wait = 'connected', 0.5
+                if self.keep:
+                    self._remember()
+                stay_awake(True)
                 self.joined()
+                n = 0
                 while not self._stop:
                     h, d = self.pipe.recv()
                     if h.get('do') == 'ping':
-                        self.pipe.send({'do': 'pong', 'sent': h['sent'], 'now': time.monotonic()})
+                        n = n + 1
+                        self.pipe.send({'do': 'pong', 'sent': h['sent'], 'now': time.monotonic(), **({'power': power()} if n % 20 == 1 else {})})
                     else:
                         self.on(h, d)
             except (OSError, ValueError, KeyError) as e:
                 text = str(e) if isinstance(e, Broken) else f'No connection to {self.host}: {e}'
+                if isinstance(e, Broken) and self.host and not in_ and 'hung up' in text:
+                    text = 'The main computer refused. Check the pairing code on its control page, and start again with --code.'
                 if text != self.state:
                     print(text, flush=True)
                 self.state = text
             finally:
                 if self.pipe:
                     self.pipe.close()
+                if in_:
+                    stay_awake(False)
                 self.left()
             end = time.monotonic() + wait
             while time.monotonic() < end and not self._stop:
@@ -377,17 +571,33 @@ class Worker(Helper):
 
     def __init__(self, *a, device='auto', limit=100, size='full', **k):
         super().__init__(*a, **k)
-        from . import models
         from .choose import pick
         from .metrics import Metrics
         from .runtime import Model
         self.metrics, self.limit = Metrics(), limit
         self.device = pick(device, self.metrics)
         p = models.path
-        self.models = {'pose': Model(p(f'pose_{size}', 'pose_landmarks_detector.tflite'), [0, 1, 3, 4], self.device), 'hand': Model(p('hand', 'hand_landmarks_detector.tflite'), None, self.device),
+        self.models = {f'pose {size}': Model(p(f'pose_{size}', 'pose_landmarks_detector.tflite'), [0, 1, 3, 4], self.device), 'hand': Model(p('hand', 'hand_landmarks_detector.tflite'), None, self.device),
                        'face': Model(p('face', 'face_landmarks_detector.tflite'), None, self.device)}
+        self.size = size
         self.busy, self.jobs, self.q = [], 0, queue.SimpleQueue()
         threading.Thread(target=self._work, daemon=True).start()
+
+    def hello(self):
+        d = next((x for x in runtime.devices() if x['id'] == self.device), {'kind': self.device, 'name': self.device})
+        return {**super().hello(), 'lends': {'kind': d['kind'], 'name': d['name']}}
+
+    def _model(self, h):
+        """The model asked for. Another size of body model is fetched the first time the main computer wants it."""
+        k = h.get('model')
+        if k != 'pose':
+            return self.models.get(k)
+        size = h.get('size', self.size)
+        if size not in ('lite', 'full', 'heavy'):
+            return None
+        if f'pose {size}' not in self.models:
+            self.models[f'pose {size}'] = runtime.Model(models.path(f'pose_{size}', 'pose_landmarks_detector.tflite'), [0, 1, 3, 4], self.device)
+        return self.models[f'pose {size}']
 
     def on(self, h, d):
         if h.get('do') == 'run':
@@ -402,7 +612,7 @@ class Worker(Helper):
             now = time.monotonic()
             self.busy = [b for b in self.busy if now - b[0] < 1]
             try:
-                m = self.models.get(h.get('model'))
+                m = self._model(h)
                 if m is None or sum(b[1] for b in self.busy) * 100 > self.limit:
                     pipe.send({'do': 'result', 'id': h['id'], 'error': 'busy' if m else 'unknown model'})
                     continue
@@ -416,11 +626,14 @@ class Worker(Helper):
                     q = ld[0].reshape(39, 5)
                     q[:, :2] = _refine(q[:, :2], out[2][0])
                     out = [ld, out[1], out[3]]
-                pipe.send({'do': 'result', 'id': h['id'], 'shapes': [list(o.shape) for o in out]}, b''.join(np.ascontiguousarray(o, np.float32).tobytes() for o in out))
+                pipe.send({'do': 'result', 'id': h['id'], 'shapes': [list(o.shape) for o in out], 'ms': round((time.monotonic() - now) * 1000, 2)}, b''.join(np.ascontiguousarray(o, np.float32).tobytes() for o in out))
                 self.jobs += 1
                 self.busy.append((now, time.monotonic() - now))
-            except (OSError, ValueError) as e:
-                self.state = str(e)
+            except (OSError, ValueError, RuntimeError) as e:
+                try:
+                    pipe.send({'do': 'result', 'id': h.get('id'), 'error': f'its chip failed: {str(e).splitlines()[0][:100] if str(e) else type(e).__name__}'})
+                except OSError:
+                    pass
 
 
 class RemoteTracker(Helper):

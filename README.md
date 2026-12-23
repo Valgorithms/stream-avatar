@@ -45,6 +45,8 @@ Then load your own avatar: [how to get it out of your VRChat project](docs/AVATA
 | let Twitch chat trigger moves | [CHAT.md](docs/CHAT.md) |
 | show subtitles | [SUBTITLES.md](docs/SUBTITLES.md) |
 | use a second computer | [COMPUTERS.md](docs/COMPUTERS.md) |
+| run VRChat here and track on a laptop's NPU | [VRCHAT_AND_LAPTOP.md](docs/VRCHAT_AND_LAPTOP.md) |
+| read the pose in a world or game of your own | [WORLD.md](docs/WORLD.md) |
 | let an AI move or look after it | [AI.md](docs/AI.md), [API.md](docs/API.md) |
 | make it lighter or sharper | [PERFORMANCE.md](docs/PERFORMANCE.md) |
 | look up a setting | [SETTINGS.md](docs/SETTINGS.md) |

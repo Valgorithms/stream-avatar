@@ -301,7 +301,7 @@ Use a ready-made group of settings. auto measures this computer and picks low, b
 
 | Field | Type | Needed | Meaning |
 |---|---|---|---|
-| `name` | string | yes | The preset. One of: `auto`, `low`, `balanced`, `high`, `desk`, `standing`, `small_room`, `low_light`, `several_people`, `wireless`, `game_beside`, `seated`, `small_movements`, `head_and_face_only`, `full_strength`. |
+| `name` | string | yes | The preset. One of: `auto`, `low`, `balanced`, `high`, `desk`, `standing`, `small_room`, `low_light`, `several_people`, `wireless`, `game_beside`, `vrchat_and_laptop`, `seated`, `small_movements`, `head_and_face_only`, `full_strength`. |
 
 ```json
 POST /api/v1/preset

@@ -131,7 +131,86 @@ def text(r):
     return '\n'.join(L)
 
 
+def free():
+    import socket
+    with socket.create_server(('127.0.0.1', 0)) as s:
+        return s.getsockname()[1]
+
+
+def pair(clip=None, seconds=15, wait=90):
+    """On the main computer: track a video with the chip another computer lends, then without it, and compare."""
+    import psutil
+
+    from .config import Config
+    from .engine import App
+    from .governor import Meter
+    c = Config()
+    if not c['link']['code']:
+        raise RuntimeError('No computer is paired yet. Start the app, tick "Let my other computers join", and pair the laptop once.')
+    c.change({'sources': [{'input': clip or CLIP}], 'avatar': 'off', 'auto_setup': False, 'port': free(), 'link': {'on': True}, 'phones': {'on': False}, 'chat': {'on': False}, 'osc_in': {'on': False},
+              'outputs': {k: {'on': False} for k in c['outputs']}}, save=False)
+    a = App(c).start()
+    if not a.link:
+        a.stop()
+        raise RuntimeError('The port for other computers is taken. Close Stream Avatar on this computer first.')
+    me, meter = psutil.Process(), Meter()
+
+    def part():
+        a.metrics.values.clear()
+        cpu, t, n, gpu = sum(me.cpu_times()[:2]), time.monotonic(), a.metrics.counts.get('poses', 0), []
+        while time.monotonic() - t < seconds:
+            time.sleep(1)
+            gpu.append(meter.read()['gpu'])
+        k, w = a.metrics.snapshot()['timings_ms'], time.monotonic() - t
+        gpu = [x for x in gpu if x is not None]
+        return {'poses_a_second': round((a.metrics.counts.get('poses', 0) - n) / w, 1), 'picture_to_pose_ms': k.get('camera to pose', {}), 'cpu_percent_of_one_core': round(100 * (sum(me.cpu_times()[:2]) - cpu) / w, 1),
+                'graphics_percent': round(sum(gpu) / len(gpu), 1) if gpu else None}
+    try:
+        print('Waiting for the other computer. Start help-main-computer.bat there.', flush=True)
+        end = time.monotonic() + wait
+        while not (a.metrics.counts.get('poses', 0) > 30 and any(p.role == 'worker' and p.whole() for p in a.link.peers)):
+            if time.monotonic() > end:
+                raise RuntimeError('No other computer lent its chip.')
+            time.sleep(0.2)
+        time.sleep(4)
+        used, r = a.helper('pose') is not None, {'with_it': part()}
+        r['other_computer'] = next((s for s in a.link.status() if s['role'] == 'worker'), {})
+        r['used'] = used and a.helper('pose') is not None
+        a.link.helper = lambda kind: None
+        time.sleep(2)
+        r['alone'], r['this_computer'] = part(), a.chips.name(a.trackers[0].device)
+        r['advice'] = [f"{f['problem']} {f['suggestion']}" for f in a.diagnose()['findings'] if r['other_computer'].get('name', '?') in f['problem']]
+    finally:
+        a.stop()
+    return r
+
+
+def pair_text(r):
+    o, L = r['other_computer'], []
+    if not o:
+        return 'The other computer left during the test.'
+    n = o['network']
+    L.append(f"{o['name']} lends {o['lends']['kind']} ({o['lends']['name']}). {'It did the work.' if r['used'] else 'It was not used all the time: ' + (o['why_not'] or 'it dropped out in between')}")
+    L.append(f"Network: best {n['best_ms']} ms, usually {n['usual_ms']} ms, one in twenty over {n['often_ms']} ms. Here {n['here']}, there {n['there']}.")
+    L.append(f"A whole picture there and back: {o['whole_picture_ms']} ms. The chip's part: {o['chip_ms']}. Late answers: {o['lost']}")
+    for k, name in (('with_it', f"With {o['name']}"), ('alone', f"This computer alone, on {r['this_computer']}")):
+        x = r[k]
+        L.append(f"{name}: {x['picture_to_pose_ms'].get('middle')} ms from picture to pose (one in twenty over {x['picture_to_pose_ms'].get('slowest_5_percent')}), {x['poses_a_second']} poses a second, "
+                 f"{x['cpu_percent_of_one_core']}% of one CPU core here" + (f", graphics card at {x['graphics_percent']}%" if x['graphics_percent'] is not None else ''))
+    return '\n'.join(L + r['advice'])
+
+
 def main(a):
+    if a.helper:
+        try:
+            r = pair(a.video)
+        except RuntimeError as e:
+            sys.exit(str(e))
+        print(pair_text(r))
+        if a.json:
+            with open(a.json, 'w', encoding='utf-8') as f:
+                json.dump(r, f, indent=1)
+        return
     r = run(a.video, a.quick)
     print(text(r))
     if a.json:

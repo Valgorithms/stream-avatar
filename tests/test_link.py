@@ -25,6 +25,9 @@ class Main:
         self.metrics, self.poses = Metrics(), []
         self.hub = frames.Hub(self.metrics)
 
+    def lend_room(self):
+        return 200, 'this computer is slow'
+
     def on_link_motion(self, peer, d):
         self.poses.append(d)
 

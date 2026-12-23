@@ -186,6 +186,8 @@ class App:
             return r
         if name not in presets.ALL:
             raise ValueError(f'The presets are auto, {", ".join(presets.ALL)}.')
+        if who != 'you' and presets.ALL[name][1].get('link', {}).get('on'):
+            raise PermissionError('That preset lets other computers join, so only the person at the control page can pick it.')
         self.change(presets.ALL[name][1], who)
         return {'preset': name}
 
@@ -201,6 +203,7 @@ class App:
     def _watch(self):
         import psutil
         meter, me, seen, last = Meter(), psutil.Process(), {}, time.monotonic()
+        was, changed = None, -1e9
         while not self._stop:
             time.sleep(1)
             now, used = time.monotonic(), 0.0
@@ -225,13 +228,32 @@ class App:
                  'busy': one * fps / 1000 if one else None}
             last, self.load = now, m
             L = self.cfg['limits']
-            # Another chip is tried before quality goes down.
-            if self.chips.tick({**m, 'delay_limit': L['delay_ms'], 'gpu_limit': L['gpu_percent'], 'cpu_limit': L['cpu_percent']}, now, self.governor.settled()) or any(t.moving for t in self.trackers):
+            # Another chip is tried before quality goes down. While a lent one works, the link watches the speed.
+            lent = self.helper('pose')
+            if lent is not was:
+                was, changed = lent, now
+            c = {**m, 'busy': None, 'delay': None} if lent else m
+            if self.chips.tick({**c, 'delay_limit': L['delay_ms'], 'gpu_limit': L['gpu_percent'], 'cpu_limit': L['cpu_percent']}, now, self.governor.settled()) or any(t.moving for t in self.trackers) or now - changed < 3:
                 self.governor.wait()
             self.governor.tick(m, now)
 
     def helper(self, kind):
         return self.link.helper(kind) if self.link else None
+
+    @property
+    def body_model(self):
+        return self.cfg['tracking']['model']
+
+    def lend_room(self):
+        return self.chips.lend_room(getattr(self, 'load', {}).get('delay'), self.cfg['limits']['delay_ms'])
+
+    def chip(self):
+        """Which chip tracks, and why. 'lent' is there while another computer's does the work and the rest of it stands by."""
+        s, p = self.chips.status(), self.helper('pose')
+        if p:
+            n = p.network()
+            s['lent'] = {'from': p.name, 'kind': p.lends.get('kind') or 'chip', 'name': p.lends.get('name') or '', 'whole_picture_ms': round(p.whole(), 1), 'network_ms': n['usual_ms']}
+        return s
 
     def _link(self):
         c = self.cfg['link']
@@ -484,7 +506,9 @@ class App:
             self.on_mixed(m)
         outs = list(self.outputs.values())
         body = m
-        if any(o.name != 'VMC' for o in outs):
+        if self.server.wants('avatar'):
+            self.server.to_readers('avatar', m)
+        if any(o.name != 'VMC' for o in outs) or self.server.wants('you'):
             # VRChat and SteamVR get the real you, not the mirror image, and no AI commands unless you allow it.
             into = self.cfg['control']['into_vrchat']
             body = self.true_mixer.mix([x[:3] for x in layers if x[0] != 'idle' and (x[0] != 'ai' or into)], now)
@@ -499,6 +523,8 @@ class App:
                     body.extra['walk'] = ai.extra['walk']
             if osc:
                 body.extra['controls'] = osc.control(now)
+            if self.server.wants('you'):
+                self.server.to_readers('you', body)
         for o in outs:
             try:
                 o.send(m if o.name == 'VMC' else body)
@@ -602,7 +628,7 @@ class App:
                 mem[k] += q.memory_info().rss
             except psutil.Error:
                 self._ps.pop(p.pid, None)
-        return {'cameras': [{**s.status(), 'tracking': t.quality, 'device': t.pose.marks.device} for s, t in zip(self.sources, self.trackers)], 'chip': self.chips.status(),
+        return {'cameras': [{**s.status(), 'tracking': t.quality, 'device': t.pose.marks.device} for s, t in zip(self.sources, self.trackers)], 'chip': self.chip(),
                 'camera_team': self.team.status() if self.team else {}, 'other_computers': self.link.status() if self.link else [],
                 'sound': self.lips.status(), 'quality': self.governor.status(), 'load': {k: round(v, 1) if isinstance(v, float) else v for k, v in getattr(self, 'load', {}).items()},
                 'chat': self.chat.status() if self.chat else None,

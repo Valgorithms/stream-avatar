@@ -141,6 +141,7 @@ Each is only a group of the settings above. Pick them on the control page, or wi
 | `several_people` | Other people walk through the picture: stay with the one being tracked. | `{"tracking": {"people": "hold"}}` |
 | `wireless` | Cameras or screens over Wi-Fi. | `{"link": {"screen_mbps": 10}}` |
 | `game_beside` | A game or VRChat runs on the same computer. | `{"fps": 30, "limits": {"adjust": true, "cpu_percent": 15, "gpu_percent": 85}}` |
+| `vrchat_and_laptop` | Webcam and VRChat on this computer, and tracking on a laptop's NPU. The graphics card stays free for VRChat. See docs/VRCHAT_AND_LAPTOP.md. | `{"link": {"on": true}, "fps": 30, "tracking": {"device": "auto", "model": "full", "track_fps": 30}, "limits": {"adjust": true, "cpu_percent": 15, "gpu_percent": 85}, "outputs": {"vrchat": {"on": true}}}` |
 | `seated` | Sitting or using a wheelchair: legs rest, and nothing asks you to walk. | `{"tracking": {"lower_body": "sit", "deadzone": {"legs": 3.0}}, "outputs": {"vrchat": {"walk": false}}}` |
 | `small_movements` | Turns small movements into bigger ones. | `{"tracking": {"smoothing": 1.4, "strength": {"head": 1.6, "torso": 1.6, "leftArm": 1.7, "rightArm": 1.7}}}` |
 | `head_and_face_only` | Arms and legs hold a relaxed pose. | `{"tracking": {"hands": false, "lower_body": "stand", "strength": {"leftArm": 0.0, "rightArm": 0.0, "legs": 0.0}}}` |

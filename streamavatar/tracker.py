@@ -40,7 +40,7 @@ class Tracker:
             self.hands = {s: HandTracker(s, Model(f, None, dev, th)) for s in SIDES}
         self.solver = Solver(cfg.get('fov', 60.0), cfg.get('tilt'), cfg.get('height', 1.7), cfg.get('smoothing', 1.0), cfg.get('deadzone'), cfg.get('lower_body', 'auto'))
         if helper:
-            self.pose.marks = Shared(self.pose.marks, 'pose', helper, metrics)
+            self.pose.marks = Shared(self.pose.marks, 'pose', helper, metrics, cfg.get('model', 'full'))
             if self.face:
                 self.face.marks = Shared(self.face.marks, 'face', helper, metrics)
             for h in self.hands.values():
@@ -87,7 +87,7 @@ class Tracker:
                     new = [(x, Model(x.model.path, None, dev, self.threads)) for x in self.hands.values()]
                     face = FaceTracker(dev, self.threads).marks if self.face else None
                 if self.helper:
-                    p.marks = Shared(p.marks, 'pose', self.helper, self.metrics)
+                    p.marks = Shared(p.marks, 'pose', self.helper, self.metrics, self.cfg_model)  # the lent chip has time for the good model
                 p.roi, p.hold, p.last, p.lost = self.pose.roi, self.pose.hold, self.pose.last, self.pose.lost
                 self.pose = p
                 if everything:

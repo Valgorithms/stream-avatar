@@ -6,6 +6,14 @@ if not exist .venv\Scripts\python.exe (
   pause
   exit /b 1
 )
+if exist data\paired.json (
+  .venv\Scripts\python -m streamavatar help %*
+) else (
+  goto pair
+)
+pause
+exit /b 0
+:pair
 set /p CODE=Pairing code from the other computer's control page: 
 .venv\Scripts\python -m streamavatar help --code %CODE% %*
 pause
