@@ -157,21 +157,29 @@ def test_levels_are_ordered():
 
 class FakeSpout:
     """Stands in for the Windows library, with the same calls, so the sender's logic runs anywhere."""
-    seen = []
+    seen, taken, given = [], set(), []
 
     class SpoutSender:
+        name = None
+
         def __enter__(self):
             self.thread = threading.get_ident()
             return self
 
         def __exit__(self, *a):
             FakeSpout.seen.append('closed')
+            FakeSpout.taken.discard(self.name)
 
         def createOpenGL(self):
             return True
 
+        def getSenderInfo(self, n):
+            return n if n in FakeSpout.taken else None
+
         def setSenderName(self, n):
-            self.name = n
+            self.name = next(x for x in (n, *(f'{n}_{i}' for i in range(1, 9))) if x not in FakeSpout.taken)  # as the real one does
+            FakeSpout.taken.add(self.name)
+            FakeSpout.given.append(self.name)
 
         def sendImage(self, data, w, h, fmt, invert, host):
             assert threading.get_ident() == self.thread and fmt == 0x80E1 and len(data) == w * h * 4
@@ -179,7 +187,7 @@ class FakeSpout:
             return True
 
         def releaseSender(self):
-            pass
+            FakeSpout.taken.discard(self.name)
 
         def closeOpenGL(self):
             pass
@@ -199,6 +207,35 @@ def test_spout_sender_logic(until):
     assert [x[2][0] for x in FakeSpout.seen[:-1]] == [0, 1, 2]
 
 
+def test_spout_keeps_its_name_when_settings_change(until, monkeypatch):
+    real = frames.Spout
+    monkeypatch.setattr(frames, 'Spout', lambda hub, name: real(hub, name, FakeSpout))
+    FakeSpout.taken, FakeSpout.given = set(), []
+    a = make(free(), free(), avatar='off')
+    a.cfg.data['avatar'] = ''  # the outputs of an app that draws, without drawing
+    a._outputs()
+    try:
+        first, raw = a.shown.values()
+        assert until(lambda: FakeSpout.given == ['Stream Avatar'], 3)
+        a.cfg.data['outputs']['vmc']['on'] = True
+        a._outputs()
+        assert [*a.shown.values()] == [first, raw] and a.hub.sinks[1:3] == [first, raw] and not raw.error  # OBS notices nothing
+        a.cfg.data['outputs']['spout']['name'] = 'Other'
+        a._outputs()
+        a.cfg.data['outputs']['spout']['name'] = 'Stream Avatar'
+        a._outputs()
+        assert until(lambda: len(FakeSpout.given) == 3, 5) and FakeSpout.given == ['Stream Avatar', 'Other', 'Stream Avatar']
+        FakeSpout.taken.add('Taken')  # another program has it
+        a.cfg.data['outputs']['spout']['name'] = 'Taken'
+        a._outputs()
+        assert until(lambda: 'Taken_1' in FakeSpout.given, 5) and any('Taken_1' in e['text'] for e in a.metrics.events)
+    finally:
+        a.hub.stop()
+        for o in a.outputs.values():
+            o.stop()
+    assert FakeSpout.taken == {'Taken'}
+
+
 @pytest.mark.skipif(sys.platform != 'win32', reason='Spout2 is for Windows')
 def test_spout2_for_real(until):
     """The real library, sent and received on this computer. OBS receives the same way."""
@@ -206,6 +243,7 @@ def test_spout2_for_real(until):
     import SpoutGL
     from streamavatar.metrics import Metrics
     hub = frames.Hub(Metrics())
+    frames.Spout(hub, 'Stream Avatar test').stop()  # one that has just left must not cost the next one its name
     s = frames.Spout(hub, 'Stream Avatar test')
     img = np.zeros((90, 160, 4), np.uint8)
     img[:45] = (10, 60, 200, 255)  # BGRA: orange above, see-through below

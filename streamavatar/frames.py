@@ -65,6 +65,12 @@ class Spout:
             with S.SpoutSender() as out:  # everything for one sender stays on this thread, as OpenGL needs
                 if not out.createOpenGL():
                     raise RuntimeError('Windows gave no graphics context')
+                # Spout2 gives a second sender of the same name another one, and OBS would go on waiting for the first.
+                end = time.monotonic() + 2
+                while out.getSenderInfo(self.name) is not None and time.monotonic() < end and not self._stop:
+                    time.sleep(0.05)
+                if out.getSenderInfo(self.name) is not None:
+                    self.hub.metrics.event('warning', f'Something else already shares a picture over Spout2 as "{self.name}", so this one is called "{self.name}_1" or similar. Pick that in OBS, or close the other program.')
                 out.setSenderName(self.name)
                 n = 0
                 while not self._stop:
@@ -91,7 +97,10 @@ class Spout:
         return {'output': 'Spout2', 'name': self.name, 'state': self.state, 'on': self.active, 'frames': self.sent}
 
     def stop(self):
+        """Comes back once the name is free again, or after two seconds."""
         self._stop = True
+        if self.active and threading.current_thread() is not self._t:
+            self._t.join(2)
 
 
 class RawStream:

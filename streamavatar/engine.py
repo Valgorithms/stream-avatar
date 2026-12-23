@@ -56,7 +56,7 @@ class App:
         if self.cfg.problem:
             self.metrics.event('warning', self.cfg.problem)
         self.hub, self.mixer, self.true_mixer = frames.Hub(self.metrics), Mixer(), Mixer()
-        self.preview = frames.Preview(self.hub)
+        self.preview, self.shown = frames.Preview(self.hub), {}  # shown: the picture outputs that are on
         self.sources, self.trackers, self.outputs, self.layers = [], [], {}, {}
         self.renderer, self.cond, self.fresh, self._stop, self.last = None, threading.Condition(), False, False, None
         self.device, self.team, self.link, self.on_mixed, self.chips, self.hybrid = 'CPU', None, None, None, Chips(self.metrics), None
@@ -129,13 +129,14 @@ class App:
 
     def _outputs(self):
         o = self.cfg['outputs']
-        sinks = [self.preview]
-        if self.cfg['avatar'] != 'off':
-            if o['spout']['on']:
-                sinks.append(frames.Spout(self.hub, o['spout']['name']))
-            if o['raw']['on']:
-                sinks.append(frames.RawStream(self.hub, port=o['raw']['port']))
-        self.hub.sinks = sinks + [x for x in self.hub.sinks if getattr(x, 'role', '') == 'screen']  # other computers' screens stay
+        show = self.cfg['avatar'] != 'off'
+        want = {('spout', o['spout']['name']): show and o['spout']['on'], ('raw', o['raw']['port']): show and o['raw']['on']}
+        for k in [k for k, x in self.shown.items() if not want.get(k) or not x.status()['on']]:
+            self.shown.pop(k).stop()
+        for (kind, x), on in want.items():  # one that stays the same goes on, so OBS notices nothing
+            if on and (kind, x) not in self.shown:
+                self.shown[kind, x] = frames.Spout(self.hub, x) if kind == 'spout' else frames.RawStream(self.hub, port=x)
+        self.hub.sinks = [self.preview, *self.shown.values()] + [x for x in self.hub.sinks if getattr(x, 'role', '') == 'screen']  # other computers' screens stay
         for x in self.outputs.values():
             x.stop()
         self.outputs = {}
@@ -606,9 +607,6 @@ class App:
         if any(a[k] != b[k] for k in ('sources', 'tracking')) or 'stream' in (a['audio']['input'], b['audio']['input']) and a['audio'] != b['audio']:
             self._sources()
         if a['outputs'] != b['outputs']:
-            for x in self.hub.sinks:
-                if getattr(x, 'role', '') != 'screen':
-                    x.stop()
             self._outputs()
         if a['hybrid']['on'] != b['hybrid']['on'] or a['fps'] != b['fps'] and b['hybrid']['on']:
             self._hybrid()
