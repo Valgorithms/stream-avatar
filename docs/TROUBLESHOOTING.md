@@ -13,6 +13,7 @@ The control page lists problems it finds, with what to do. `start.bat 0 --check`
 | The mouth doesn't move | Press **Match mouth and eyes**. For a face under 50 pixels wide, use a microphone |
 | OBS shows nothing with Spout2 | Same graphics card for both programs ([OBS.md](OBS.md)). Try the raw stream |
 | OBS shows a black box around the avatar | Change the Spout2 source's composite mode, and leave `background` empty |
+| Tracking doesn't run on the chip you want | **Tracking runs on** under **Speed** says why. Update that chip's driver, then run `python -m streamavatar bench` to see each model on it |
 | The picture stutters | Look at **Speed** on the control page. Pick the `low` preset, or set a limit |
 | No Edge or Chrome found | Install one, or set the `STREAMAVATAR_BROWSER` variable to its path |
 | Port 8765 is in use | The app is already running, or set another `port` |

@@ -20,6 +20,6 @@ It finds the main computer by itself. If it doesn't, add `--host 192.168.1.10`. 
 - Cameras plugged into both: `track` on the laptop.
 - OBS on another computer than the avatar: `screen`. It needs about 18 Mbit a second; change `link.screen_mbps` for weak Wi-Fi.
 
-Extras for `help`: `--device NPU`, `--limit 40` to use at most 40% of the time.
+Extras for `help`: `--device NPU` (by itself it takes the NPU when there is one, see [PERFORMANCE.md](PERFORMANCE.md#which-chip-does-the-tracking)), `--limit 40` to use at most 40% of the time.
 
 A wired network is best. On Wi-Fi, sending pictures over and back can cost more time than it saves; the app measures this and stops asking a helper that is too slow.

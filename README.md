@@ -4,7 +4,7 @@ Stream as your own avatar, moved by any video, without opening VRChat.
 
 It takes a webcam, a phone, a network camera, a file or a stream, works out how you move, and shows your avatar in OBS with a transparent background. The same tracking can also drive VRChat, SteamVR and other avatar programs.
 
-**State: early version (0.1).** It works from video to a real OBS in tests on Linux. The automatic tests also pass on a bare Windows server. It has not run on a real Windows desktop, on an NPU, in VRChat or with a headset yet. [What is tested and what is not](docs/PERFORMANCE.md#what-has-been-tested).
+**State: early version (0.1).** It works from video to a real OBS in tests on Linux. The automatic tests also pass on a bare Windows server. Tracking has run on one Windows laptop's NPU. The whole app has not been used on a real Windows desktop, in VRChat or with a headset yet. [What is tested and what is not](docs/PERFORMANCE.md#what-has-been-tested).
 
 ## What it does
 
@@ -16,7 +16,7 @@ It takes a webcam, a phone, a network camera, a file or a stream, works out how 
 - **Out to VRChat and SteamVR**: full body trackers for a headset, walking and face for desktop.
 - **Moves on command**: poses, scripts, recordings, hotkeys, a Stream Deck plugin, Twitch chat, and an AI through MCP.
 - **Subtitles**: what you say as text in OBS, as closed captions, or in Twitch chat, read on your own computer.
-- **Light**: runs on an NPU, a graphics chip or the CPU, picks its own quality, and can lend work to another computer.
+- **Light**: runs on an NPU when there is one, on a graphics chip when speed needs it, or on the CPU, picks its own quality, and can lend work to another computer.
 
 ## First try on Windows
 

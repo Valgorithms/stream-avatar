@@ -19,7 +19,7 @@ Most of these are on the control page. All are in `data/settings.json`, and can 
 | `background` | `""` | Empty is transparent. Or a colour such as `#00ff00`. |
 | `mirror` | `true` | Your left is the picture's left, as in a mirror. VRChat and SteamVR always get the real sides. |
 | `port` | `8765` | Port of the control page and the API. 1024 to 65535. |
-| `tracking.device` | `"auto"` | `auto`, `CPU`, `GPU` or `NPU`. Auto takes the first that is quick and exact enough. |
+| `tracking.device` | `"auto"` | `auto`, `NPU`, `GPU`, `CPU`, one of several such as `GPU.1`, or part of its name such as `nvidia`. Auto takes the NPU, and a graphics chip when speed needs it. See [PERFORMANCE.md](PERFORMANCE.md#which-chip-does-the-tracking). |
 | `tracking.model` | `"full"` | Body model. One of `lite`, `full`, `heavy`. |
 | `tracking.threads` | `1` | Processor threads for each model. 1 to 16. |
 | `tracking.track_fps` | `30` | Pictures tracked a second, at most. 2 to 120. |

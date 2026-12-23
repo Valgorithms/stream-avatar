@@ -2,6 +2,10 @@
 
 ## Not released yet
 
+- Tracking runs on the NPU by default, moves to a graphics chip when speed needs it, and goes back. Without an NPU, the best measured chip is used. The control page says which one and why.
+- Every chip's answers are checked. One that is wrong is not used, even when you pick it.
+- Intel graphics: full precision, since 3D points were 25 cm off without it. NVIDIA: the hand model no longer needs a step the card can't do. Both still need a run on real chips.
+- `bench` shows each model that fails with its full error, tracks on every usable chip, and tries moving between them.
 - Avatars with the 52 face tracking shapes: the mouth no longer freezes in its last shape when the face is lost, and vowels no longer open it a second time.
 - Starting the app twice says so in one line.
 - `raw_pose` works without another command playing.

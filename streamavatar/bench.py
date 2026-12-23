@@ -6,10 +6,9 @@ import sys
 import threading
 import time
 
-from . import __version__, choose, models, runtime
+from . import __version__, choose, runtime
+from .choose import PARTS
 
-PARTS = {'body': ('pose_full', 'pose_landmarks_detector.tflite', [0, 1, 3, 4], 1), 'body (light)': ('pose_lite', 'pose_landmarks_detector.tflite', [0, 1, 3, 4], 0),
-         'hand': ('hand', 'hand_landmarks_detector.tflite', None, 2), 'face': ('face', 'face_landmarks_detector.tflite', None, 1)}
 CLIP = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tests', 'data', 'front.mp4')
 
 
@@ -25,16 +24,41 @@ def chip():
 
 
 def models_on(device, n=40):
-    """Middle time and CPU time per picture of each tracking model on one device."""
-    out = {}
-    for k, (kind, name, keep, _) in PARTS.items():
-        m = runtime.Model(models.path(kind, name), keep, device)
-        if m.device != device:
-            return {'note': m.note}
-        ms, cpu = m.time(n)
-        out[k] = {'ms': round(ms, 2), 'cpu_ms': round(cpu, 2)}
-    c = choose.check(device)
-    out['difference_mm'] = c['difference_mm'] if c else None
+    """Time and processor time of each tracking model on one chip, and how far its answers are from the processor's.
+    A model that fails is listed with its full error, and the others are measured all the same."""
+    c = choose.check(device, True, n)
+    out = {k: {x: r[x] for x in ('ms', 'cpu_ms', 'off', 'why', 'trouble') if r.get(x) not in (None, '')} for k, r in c['parts'].items()}
+    return {**out, 'usable': c['ok'], 'why': c['why'], 'picture_ms': c.get('picture_ms'), 'processor_ms': c.get('cpu_ms')}
+
+
+def moving(devices, clip, seconds=4):
+    """Track a video while the work moves from chip to chip, and measure the longest wait for a new pose."""
+    from .config import DEFAULTS
+    from .metrics import Metrics
+    from .sources import Source
+    from .tracker import Tracker
+    mt, got, out = Metrics(), [], []
+    s = Source(clip, name='test')
+    t = Tracker(s, {**DEFAULTS['tracking'], 'device': devices[0]}, mt, lambda n, m: got.append(time.monotonic()))
+    s.start()
+    t.start()
+    try:
+        end = time.monotonic() + 15
+        while len(got) < 30 and time.monotonic() < end:
+            time.sleep(0.05)
+        for old, new in zip(devices, devices[1:] + devices[:1]):
+            start, n, errors = time.monotonic(), len(got), mt.counts.get('tracking errors', 0)
+            t.move(new)
+            while t.moving and time.monotonic() < start + 60:
+                time.sleep(0.02)
+            ready = time.monotonic() - start
+            time.sleep(seconds)
+            at = got[max(0, n - 1):]
+            out.append({'from': old, 'to': new, 'ready_after_s': round(ready, 1), 'longest_wait_ms': round(1000 * max((b - a for a, b in zip(at, at[1:])), default=0)),
+                        'errors': mt.counts.get('tracking errors', 0) - errors, 'worked': t.pose.marks.device == new and len(at) > 5})
+    finally:
+        t.stop()
+        s.stop()
     return out
 
 
@@ -74,10 +98,15 @@ def run(clip=None, quick=False):
     for x in d:
         r['models'][x['id']] = models_on(x['id'])
     from .metrics import Metrics
-    r['auto_picks'] = choose.pick('auto', Metrics())
-    for x in ([r['auto_picks']] if quick else dict.fromkeys(['CPU', r['auto_picks']])):
+    c = choose.Chips(Metrics())
+    r['auto_picks'] = c.choose('auto')
+    r['why'], r['moves'] = c.because, []
+    usable = [x['id'] for x in d if x['id'] == 'CPU' or r['models'][x['id']]['usable']]
+    for x in ([r['auto_picks']] if quick else usable):
         if clip:
             r['tracking'][x] = whole(x, clip, 6 if quick else 12)
+    if clip and len(usable) > 1 and not quick:
+        r['moves'] = moving(usable, clip)
     return r
 
 
@@ -86,16 +115,19 @@ def text(r):
     for x in r['devices']:
         m = r['models'][x['id']]
         L.append(f"{x['id']}: {x['name']}")
-        if 'note' in m:
-            L.append(f"  can't be used: {m['note']}")
-            continue
         for k in PARTS:
-            L.append(f"  {k:13} {m[k]['ms']:7.2f} ms a picture, {m[k]['cpu_ms']:7.2f} ms of CPU")
-        L.append(f"  answers differ from the CPU's by {m['difference_mm']} mm at most")
-    L += ['', f"The app picks: {r['auto_picks']}"]
+            if 'ms' in m[k]:
+                off = '' if x['id'] == 'CPU' else f", answers {m[k]['off']:g} {choose.UNIT.get(k, 'mm')} from the processor's at most"
+                L.append(f"  {k:13} {m[k]['ms']:7.2f} ms a picture, {m[k]['cpu_ms']:7.2f} ms of CPU{off}{' (too far off)' if 'why' in m[k] else ''}")
+            else:
+                L += [f'  {k:13} failed, so the processor would do it:', *('      ' + line for line in m[k].get('trouble', '').splitlines())]
+        L.append(f"  Together {m['picture_ms']} ms a picture, {m['processor_ms']} ms of CPU" if m['usable'] else f"  Not used for tracking: {m['why']}")
+    L += ['', f"The app picks: {r['auto_picks']}, because {r['why']}"]
     for k, v in r['tracking'].items():
         L.append(f"Whole tracking on {k}: {v['poses_a_second']} poses a second from a {v['video_a_second']} a second video, {v['cpu_percent_of_one_core']}% of one CPU core ({v['cpu_percent_of_computer']}% of the computer), "
                  f"{v['camera_to_pose_ms'].get('middle')} ms from picture to pose")
+    for v in r['moves']:
+        L.append(f"Moving from {v['from']} to {v['to']} while tracking: {'worked' if v['worked'] else 'FAILED'}, ready after {v['ready_after_s']} s, longest wait for a pose {v['longest_wait_ms']} ms, {v['errors']} errors")
     return '\n'.join(L)
 
 

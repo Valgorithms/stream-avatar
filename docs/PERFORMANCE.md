@@ -8,7 +8,22 @@ On the first start the app measures your computer and picks `low`, `balanced` or
 .venv\Scripts\python -m streamavatar bench
 ```
 
-It times each model on every chip (processor, graphics, NPU), checks that their answers agree, and tracks a test video at normal speed. Add `--json file.json` to compare computers.
+It times each model on every chip (processor, graphics, NPU), checks that their answers agree, tracks a test video at normal speed on each, and moves the tracking from chip to chip while it runs. A model that fails on a chip is shown with the full error. It takes a few minutes; `--quick` does less. Add `--json file.json` to compare computers.
+
+### A laptop with an NPU
+
+Measured on a Core Ultra 9 275HX with an RTX 5070 Laptop card, plugged in, Windows 11, tracking 24 pictures a second.
+
+| Runs on | Processor, share of one core | Picture to pose |
+|---|---|---|
+| Processor | 95% | 29 ms |
+| **NPU** | **33%** | **18 ms** |
+| Intel graphics | 62% | 16 ms, but 3D points were 25 cm off |
+| NVIDIA card | 67% | 24 ms, with the hands on the processor |
+
+The two graphics rows are from before a fix. The app now asks for full precision, which put Intel's points right in a separate test, and removes the step that NVIDIA's card had no code for. Neither row has been measured again yet.
+
+### A slow server processor
 
 Measured on a 4-thread Xeon at 2.1 GHz, a slow server processor with no graphics chip or NPU. GitHub's test computers took 51% of a core on Linux (AMD EPYC) and 97% on Windows (Xeon 8370C) for whole tracking.
 
@@ -22,7 +37,22 @@ Measured on a 4-thread Xeon at 2.1 GHz, a slow server processor with no graphics
 | **Whole tracking, 24 pictures a second** | **93% of one core, 30 ms from picture to pose** |
 | Somebody sitting still, noisy camera | about an eighth of that |
 
-A newer desktop processor is several times quicker for each core. Nobody has measured one yet, nor an NPU or a graphics card.
+A newer desktop processor is quicker for each core.
+
+## Which chip does the tracking
+
+With `tracking.device` on `auto`:
+
+1. **An NPU comes first**, because it uses the least power and leaves the rest of the computer free.
+2. **A graphics chip takes over when speed needs it.** That is when the NPU can't track all the pictures a second you ask for, or the delay passes your limit, for two seconds, and another chip measured at least a fifth faster. With several cameras, they move one at a time, so the chips share the work.
+3. **It goes back** once the NPU has been able to hold the full speed for 30 seconds. If that was too early, the next try waits twice as long, up to 10 minutes.
+4. **Without an NPU, the best measured chip is used.** Waiting time and processor time count the same. A graphics card has to be clearly better than the processor, since it also draws the avatar and your game.
+
+Another chip is tried before quality goes down. A graphics card that is nearly full with a game gets no tracking, and gives it back when it fills up. The app can read the load of NVIDIA cards only.
+
+Every chip is checked against the processor's answers before it is used. If its body points are more than 25 mm off, it is skipped. If only one model fails, that one runs on the processor. Results are kept for two weeks, or until a driver changes.
+
+The control page says which chip is used and why, and `status` has it under `chip`. You can name a chip yourself: `NPU`, `CPU`, `GPU`, one of several such as `GPU.1`, or part of its name such as `nvidia`. The app then stays on it, unless it is missing, gives wrong answers or stops working. In those cases it says so and chooses by itself.
 
 ## Why it is light
 
@@ -90,7 +120,9 @@ An avatar with 255,000 triangles took under 3 ms of processor time a picture for
 | Stream Deck plugin | passes Elgato's own checks; run against a stand-in for its program |
 | Twitch | a stand-in that follows Twitch's documentation |
 | VRChat, SteamVR and VMC messages | read back and compared with the documentation |
+| NPU | whole tracking on one laptop (Core Ultra 9 275HX) |
+| Choosing and moving between chips | stand-in chips on one processor |
 | Subtitles | real speech model, computer voices: 12% of words wrong |
 | Lips from sound | computer voices: about 93% of vowels right |
 
-**Not tested yet:** Windows 10 and 11 on a real desk, Spout2, NPUs, graphics cards, webcams and microphones as devices, hotkeys, real people's voices, VRChat, SteamVR, a headset, Twitch itself, a real Stream Deck, Whisper models, and an avatar exported from a VRChat project.
+**Not tested yet:** Windows 10 and 11 on a real desk, Spout2, tracking on graphics cards after the latest fix, moving between real chips, webcams and microphones as devices, hotkeys, real people's voices, VRChat, SteamVR, a headset, Twitch itself, a real Stream Deck, Whisper models, and an avatar exported from a VRChat project.

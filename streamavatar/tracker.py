@@ -51,6 +51,7 @@ class Tracker:
         self.last_thumb, self.still, self.next_find, self.turn, self.dark = None, 0, 0.0, 0, 255.0
         self.cfg_model, self.knobs = cfg.get('model', 'full'), {'face_every': 1, 'hand_every': 1, 'rate': 1.0}
         self.device, self.threads, self.helper, self.size = dev, th, helper, self.cfg_model
+        self.took, self.failed, self.moving, self.fit = 0.0, 0, False, threading.Lock()  # took: ms a picture, lately
         self.pose.hold = cfg.get('people') == 'hold'
         self.quality = {'jitter_mm': 0.0, 'person_pixels': 0, 'face_pixels': 0, 'hand_pixels': 0, 'light': 0}
         self._thread = threading.Thread(target=self._run, name=f'tracking {name}', daemon=True)
@@ -70,17 +71,41 @@ class Tracker:
         size = k.get('model') or self.cfg_model
         if size != self.size and self.cfg_model != 'lite':
             self.size = size
+            threading.Thread(target=self._swap, name='model swap', daemon=True).start()
 
-            def swap():
-                try:
-                    p = PoseTracker(size, self.device, self.threads)
-                    if self.helper:
-                        p.marks = Shared(p.marks, 'pose', self.helper, self.metrics)
-                    p.roi, p.hold, p.last = self.pose.roi, self.pose.hold, self.pose.last
-                    self.pose = p
-                except RuntimeError as e:
-                    self.metrics.event('warning', str(e))
-            threading.Thread(target=swap, name='model swap', daemon=True).start()
+    def move(self, device):
+        """Carry on with another chip. Tracking goes on with the old one until the new one is ready."""
+        self.device, self.moving = device, True
+        threading.Thread(target=self._swap, args=(True,), name='chip swap', daemon=True).start()
+
+    def _swap(self, everything=False):
+        with self.fit:
+            size, dev, old = self.size, self.device, [self.pose]
+            try:
+                p = PoseTracker(size, dev, self.threads)
+                if everything:
+                    new = [(x, Model(x.model.path, None, dev, self.threads)) for x in self.hands.values()]
+                    face = FaceTracker(dev, self.threads).marks if self.face else None
+                if self.helper:
+                    p.marks = Shared(p.marks, 'pose', self.helper, self.metrics)
+                p.roi, p.hold, p.last, p.lost = self.pose.roi, self.pose.hold, self.pose.last, self.pose.lost
+                self.pose = p
+                if everything:
+                    share = lambda m, kind: Shared(m, kind, self.helper, self.metrics) if self.helper else m
+                    for x, m in new:
+                        old.append(x.model)
+                        x.model = share(m, 'hand')
+                    if face:
+                        old.append(self.face.marks)
+                        self.face.marks = share(face, 'face')
+                    self.took, self.failed = 0.0, 0
+            except Exception as e:
+                self.metrics.event('warning', f'Tracking stays as it was: {str(e).splitlines()[0][:200] if str(e) else type(e).__name__}')
+                self.device = self.pose.marks.device
+            finally:
+                self.moving = self.moving and not everything
+            time.sleep(0.5)  # the picture being tracked right now may still read the old models' answers
+            del old
 
     def recenter(self):
         self.solver.recenter()
@@ -107,8 +132,10 @@ class Tracker:
             except Exception as e:
                 self.metrics.event('error', f'Tracking failed on one picture: {type(e).__name__}: {e}')
                 self.metrics.count('tracking errors')
+                self.failed += 1
                 time.sleep(0.05)
                 continue
+            self.failed = 0
             if m is not False:
                 self.on_motion(self.name, m)
 
@@ -184,7 +211,9 @@ class Tracker:
         t = time.perf_counter()
         m = self.solver.solve(f.t, (pic.w, pic.h), body, {s: self.found.get(s) for s in self.hands}, self.found.get('face'))
         self.metrics.time('bones', (time.perf_counter() - t) * 1000)
-        self.metrics.time('tracking total', (time.perf_counter() - t0) * 1000)
+        took = (time.perf_counter() - t0) * 1000
+        self.took = self.took + 0.05 * (took - self.took) if self.took else took
+        self.metrics.time('tracking total', took)
         self.metrics.time('camera to pose', (time.monotonic() - f.t) * 1000)
         self.metrics.count('poses')
         self._measure(body, m)

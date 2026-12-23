@@ -26,6 +26,15 @@ def findings(s, cfg, metrics=None):
             add('warning', f"The face is only {q['face_pixels']} pixels wide in {n}.", 'Come closer or use a sharper picture. Lips need about 45 pixels; below that, use the microphone.')
         if q.get('jitter_mm', 0) > 12:
             add('warning', f"Tracking from {n} shakes by about {q['jitter_mm']} mm.", 'Raise smoothing, or improve light.', {'tracking': {'smoothing': round(min(4, cfg['tracking']['smoothing'] * 1.6), 2)}})
+    chip = s.get('chip') or {}
+    want, used = chip.get('setting', 'auto'), chip.get('in_use', [])
+    if 'stopped working' in chip.get('because', ''):
+        add('warning', f"{chip['because'][0].upper()}{chip['because'][1:]}, so tracking runs on {chip['name']}.", 'Update that chip\'s driver, then start the app again.')
+    elif chip.get('because', '').startswith('you picked'):
+        add('warning', f"{want} was picked for tracking, but it is not used: {chip['because']}.", 'Update that chip\'s driver, or set it to auto.', {'tracking': {'device': 'auto'}})
+    for c in chip.get('measured', []):
+        if c['device'] in used and c['why']:
+            add('info', f"{c['name']} needs the processor for part of the tracking: {c['why']}.", 'Update that chip\'s driver. Nothing else is needed.')
     t = s['timings_ms'].get('tracking total', {})
     if t and t['middle'] > 1000 / cfg['tracking']['track_fps']:
         add('warning', f"Tracking one picture takes {t['middle']} ms, too long for {cfg['tracking']['track_fps']} a second.", 'Use the lighter body model or fewer pictures a second.', {'tracking': {'model': 'lite'}})

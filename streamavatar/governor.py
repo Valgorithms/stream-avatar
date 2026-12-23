@@ -65,6 +65,14 @@ class Governor:
                     k[n] = min(k[n], v) if n in ('rate', 'draw', 'scale') else v
         return k
 
+    def settled(self):
+        """Whether nothing is lowered, apart from what running on battery asks for."""
+        return self.cpu.level <= self.cpu.floor and not self.gpu.level
+
+    def wait(self):
+        """Start counting trouble again: something else was just done about it."""
+        self.cpu.over = self.gpu.over = None
+
     def push(self):
         self.apply(self.knobs())
 

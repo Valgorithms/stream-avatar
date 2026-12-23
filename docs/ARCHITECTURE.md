@@ -38,7 +38,7 @@ Parts are torso, head, leftArm, rightArm, legs, leftFingers, rightFingers and fa
 | `engine.py` | the app: starts everything, mixes, applies settings |
 | `sources.py`, `phones.py` | video in, with reconnecting and plain error texts |
 | `picture.py` | cuts small pieces straight out of a decoded frame |
-| `runtime.py`, `choose.py`, `models.py` | runs models on NPU, graphics or processor; picks the device; fetches models |
+| `runtime.py`, `choose.py`, `models.py` | runs models on NPU, graphics or processor; checks and picks the chip, moves cameras between chips; fetches models |
 | `detect.py` | finds and follows body, hands and face |
 | `tracker.py` | one camera's loop: skips what didn't change |
 | `fusion.py` | several cameras: works out their places, hands over between them |

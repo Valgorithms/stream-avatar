@@ -33,7 +33,7 @@ function status(s) {
     return li;
   }));
   const t = s.timings_ms, rows = [['Pictures tracked a second', s.per_second.poses ?? 0], ['Pictures sent out a second', s.per_second['frames out'] ?? 0], ['Camera to finished picture', t['camera to picture'] ? `${t['camera to picture'].middle} ms` : '-'],
-    ['Tracking one picture', t['tracking total'] ? `${t['tracking total'].middle} ms` : '-'], ['CPU, share of one core', `${s.cpu_percent_of_one_core.app}% tracking, ${s.cpu_percent_of_one_core.renderer}% drawing`], ['Tracking runs on', s.cameras[0]?.device ?? '-']];
+    ['Tracking one picture', t['tracking total'] ? `${t['tracking total'].middle} ms` : '-'], ['CPU, share of one core', `${s.cpu_percent_of_one_core.app}% tracking, ${s.cpu_percent_of_one_core.renderer}% drawing`], ['Tracking runs on', s.cameras.length ? `${s.chip.name}: ${s.chip.because}` : '-']];
   $('speed').replaceChildren(...rows.map(r => { const tr = el('tr'); tr.append(el('td', r[0]), el('td', r[1])); return tr; }));
   const snd = s.sound; $('lips').textContent = snd.input === 'off' ? '' : snd.measured_delay_ms !== null ? `${snd.state}. Your picture runs ${snd.measured_delay_ms} ms behind the sound.` : snd.state;
   const p = Object.entries(s.control.playing).map(([k, v]) => `${k} ${v.name}`); $('playing').textContent = s.control.stopped ? 'Stopped. Tick the box again to allow it.' : p.length ? 'Playing: ' + p.join(', ') : 'Nothing playing';

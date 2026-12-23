@@ -13,6 +13,7 @@ from .api import Keys
 from .browser import Renderer
 from .config import DEFAULTS, Config
 from .fusion import Fusion
+from .choose import Chips
 from .governor import Governor, Meter
 from .hotkeys import Hotkeys
 from .lips import MOUTH, Lips
@@ -57,7 +58,7 @@ class App:
         self.preview = frames.Preview(self.hub)
         self.sources, self.trackers, self.outputs, self.layers = [], [], {}, {}
         self.renderer, self.cond, self.fresh, self._stop, self.last = None, threading.Condition(), False, False, None
-        self.device, self.team, self.link, self.on_mixed = 'CPU', None, None, None
+        self.device, self.team, self.link, self.on_mixed, self.chips = 'CPU', None, None, None, Chips(self.metrics)
         self.lock = threading.RLock()
         self.performer, self.osc, self.keys = Performer(), None, Keys()
         self.bus, self.plugins = Bus(self.metrics), {}
@@ -144,10 +145,10 @@ class App:
             for x in self.trackers + self.sources:
                 x.stop()
             self.sources, self.trackers, self.layers = [], [], {}
+            self.chips.watch([])
             if not self.cfg['sources']:
                 return
-            from .choose import pick
-            self.device = pick(self.cfg['tracking']['device'], self.metrics)
+            self.device = self.chips.choose(self.cfg['tracking']['device'], self.cfg['tracking']['track_fps'], len(self.cfg['sources']))
             if self.cfg.fresh and self.cfg['auto_setup']:
                 self.auto_setup()
             names = [s['name'] or f'camera {i + 1}' for i, s in enumerate(self.cfg['sources'])]
@@ -162,6 +163,7 @@ class App:
                 self.trackers.append(tr)
                 src.start()
                 tr.start()
+            self.chips.watch(self.trackers)
 
     # ---- quality
     def auto_setup(self):
@@ -217,11 +219,15 @@ class App:
             T = self.metrics
             recent = lambda n: (lambda v: sorted(v)[len(v) // 2] if v else None)(list(T.values.get(n, ()))[-40:])
             live = any(s.state == 'live' for s in self.sources) and T.rate('poses') > 0
-            one = recent('tracking total') if live else None
+            one = max((t.took for t in self.trackers), default=0) if live else None
             fps = min(self.cfg['tracking']['track_fps'] * k['rate'], max((s.fps or 1e9 for s in self.sources), default=1e9))
             m = {**meter.read(), 'cpu': 100 * used / (now - last) / (os.cpu_count() or 1), 'delay': recent('camera to picture' if T.rate('frames out') else 'camera to pose') if live else None,
                  'busy': one * fps / 1000 if one else None}
             last, self.load = now, m
+            L = self.cfg['limits']
+            # Another chip is tried before quality goes down.
+            if self.chips.tick({**m, 'delay_limit': L['delay_ms'], 'gpu_limit': L['gpu_percent'], 'cpu_limit': L['cpu_percent']}, now, self.governor.settled()) or any(t.moving for t in self.trackers):
+                self.governor.wait()
             self.governor.tick(m, now)
 
     def helper(self, kind):
@@ -596,7 +602,7 @@ class App:
                 mem[k] += q.memory_info().rss
             except psutil.Error:
                 self._ps.pop(p.pid, None)
-        return {'cameras': [{**s.status(), 'tracking': t.quality, 'device': t.pose.marks.device} for s, t in zip(self.sources, self.trackers)],
+        return {'cameras': [{**s.status(), 'tracking': t.quality, 'device': t.pose.marks.device} for s, t in zip(self.sources, self.trackers)], 'chip': self.chips.status(),
                 'camera_team': self.team.status() if self.team else {}, 'other_computers': self.link.status() if self.link else [],
                 'sound': self.lips.status(), 'quality': self.governor.status(), 'load': {k: round(v, 1) if isinstance(v, float) else v for k, v in getattr(self, 'load', {}).items()},
                 'chat': self.chat.status() if self.chat else None,
