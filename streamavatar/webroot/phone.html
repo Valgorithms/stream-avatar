@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Phone camera</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;height:100dvh;display:grid;grid-template-rows:1fr auto;background:#17191d;color:#e8e6e1;font:17px/1.4 system-ui,sans-serif}
+video{width:100%;height:100%;object-fit:contain;background:#0f1114;min-height:0}footer{padding:14px 16px calc(14px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#say{flex:1;min-width:180px;margin:0}button{font:inherit;color:inherit;background:#2a2e35;border:1px solid #4a4f58;border-radius:8px;padding:12px 16px;min-height:48px}button:focus-visible{outline:3px solid #6cc3ab}
+</style>
+<video id="v" playsinline muted autoplay></video>
+<footer><p id="say" role="status">Asking for the camera</p><button id="flip">Other camera</button><button id="stop">Stop</button></footer>
+<script>
+const $ = id => document.getElementById(id), v = $('v'), say = t => { $('say').textContent = t; };
+const [camera, code] = location.hash.slice(1).split('.'); let ws, face = 'user', stream, on = true, flight = 0, sent = 0, at = 0, lock;
+const c = document.createElement('canvas'), x = c.getContext('2d', { alpha: false });
+async function open() {
+  stream?.getTracks().forEach(t => t.stop());
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: face, width: { ideal: 960 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } }); v.srcObject = stream; await v.play(); on = true; $('stop').textContent = 'Stop'; join(); }
+  catch (e) { say(e.name === 'NotAllowedError' ? 'The camera was not allowed. Allow it for this page and reload.' : 'The camera did not open: ' + e.message); }
+  try { lock = await navigator.wakeLock?.request('screen'); } catch {}
+}
+function join() {
+  if (ws && ws.readyState < 2) return; if (!code) return say('This link is not complete. Scan the code on the computer.');
+  ws = new WebSocket(`wss://${location.host}/ws`); ws.onopen = () => ws.send(JSON.stringify({ camera, code }));
+  ws.onmessage = e => { if (e.data === 'go') { say('Sending. Keep this page open.'); flight = 0; } else flight = Math.max(0, flight - 1); };
+  ws.onclose = e => { if (e.code === 4003 || e.code === 4004) { on = false; return say(e.reason); } if (on) { say('Looking for the computer'); setTimeout(join, 1500); } };
+}
+function shot() {
+  // At most two pictures are on their way at once, so a slow network lowers the rate and never adds delay.
+  const now = performance.now();
+  if (on && ws?.readyState === 1 && flight < 2 && v.videoWidth && now - at > 30) {
+    at = now; const k = Math.min(1, 960 / Math.max(v.videoWidth, v.videoHeight)); c.width = v.videoWidth * k; c.height = v.videoHeight * k; x.drawImage(v, 0, 0, c.width, c.height); flight++;
+    c.toBlob(b => { if (b && ws?.readyState === 1) { ws.send(b); sent++; } else flight--; }, 'image/jpeg', 0.8);
+  }
+}
+const tick = () => { shot(); v.requestVideoFrameCallback ? v.requestVideoFrameCallback(tick) : setTimeout(tick, 33); };
+$('flip').onclick = () => { face = face === 'user' ? 'environment' : 'user'; open(); };
+$('stop').onclick = () => { if (on) { on = false; ws?.close(); stream?.getTracks().forEach(t => t.stop()); lock?.release(); say('Stopped'); $('stop').textContent = 'Start'; } else open(); };
+document.onvisibilitychange = () => { if (!document.hidden && on) open(); };
+if (navigator.mediaDevices) open().then(tick); else say('This browser gives no camera to the page. Use Chrome or Safari, over https.');
+</script>
+</html>

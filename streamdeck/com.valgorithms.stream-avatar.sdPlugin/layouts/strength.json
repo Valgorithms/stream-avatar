@@ -1,0 +1,9 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/layout.json",
+  "id": "strength",
+  "items": [
+    { "key": "title", "type": "text", "rect": [16, 10, 168, 24], "font": { "size": 16, "weight": 600 }, "alignment": "left" },
+    { "key": "value", "type": "text", "rect": [16, 36, 168, 28], "font": { "size": 24, "weight": 600 }, "alignment": "right", "value": "100%" },
+    { "key": "bar", "type": "bar", "rect": [16, 72, 168, 14], "range": { "min": 0, "max": 150 }, "value": 100, "subtype": 4, "bar_fill_c": "#6cc3ab" }
+  ]
+}

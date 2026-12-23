@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.vrm binary
+*.mp4 binary
+*.png binary
+streamavatar/webroot/stage.bundle.js -diff linguist-generated
+*.streamDeckPlugin binary

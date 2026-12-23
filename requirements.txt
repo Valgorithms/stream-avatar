@@ -1,0 +1,17 @@
+# Needed to run
+openvino>=2026.0
+av>=14
+opencv-python-headless>=4.10
+numpy>=2.0
+aiohttp>=3.10
+python-osc>=1.9
+psutil>=6
+cryptography>=43
+segno>=1.6
+soundcard>=0.4.4
+mss>=9
+yt-dlp
+keyring>=25
+nvidia-ml-py
+onnxruntime>=1.20
+SpoutGL>=0.1.1; sys_platform == "win32"

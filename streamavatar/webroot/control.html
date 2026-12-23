@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stream Avatar</title>
+<style>
+:root{color-scheme:light dark;--bg:#f5f3ee;--panel:#fffdf8;--ink:#23262b;--soft:#666a70;--line:#d9d4c8;--go:#1f6f5c;--warn:#9a5b00;--bad:#a5322b;--stage:#2a2e35}
+@media (prefers-color-scheme:dark){:root{--bg:#17191d;--panel:#1f2227;--ink:#e8e6e1;--soft:#a0a3a8;--line:#343840;--go:#6cc3ab;--warn:#e0a95a;--bad:#ef8a80;--stage:#0f1114}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:20px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px}
+header{grid-column:1/-1;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}h1{font-size:24px;margin:0}h2{font-size:17px;margin:0 0 10px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px}
+.col{display:grid;gap:20px;align-content:start}label{display:block;margin:10px 0 4px;color:var(--soft);font-size:14px}
+input:not([type=checkbox]),select,button,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;max-width:100%}
+input[type=text],textarea{width:100%}button{cursor:pointer;background:var(--panel)}button.main{background:var(--go);color:var(--panel);border-color:var(--go)}button.stop{border-color:var(--bad);color:var(--bad)}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,textarea:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>input[type=text]{flex:1;min-width:180px}.check{display:flex;gap:8px;align-items:center;margin:8px 0;color:var(--ink);font-size:16px}
+#view{background:var(--stage);border-radius:6px;aspect-ratio:16/9;display:grid;place-items:center;color:#a0a3a8;overflow:hidden}#view img{width:100%;height:100%;object-fit:contain}
+.src{display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0}.src div{flex:1;min-width:0;overflow-wrap:anywhere}small{color:var(--soft)}
+code{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:1px 5px;user-select:all;overflow-wrap:anywhere}
+ul{margin:0;padding:0;list-style:none}li{padding:8px 0;border-top:1px solid var(--line)}li:first-child{border-top:0}.error b{color:var(--bad)}.warning b{color:var(--warn)}.ok{color:var(--go)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td{padding:4px 0;border-top:1px solid var(--line)}td:last-child{text-align:right}
+#say{min-height:24px;color:var(--bad)}@media (max-width:820px){main{grid-template-columns:1fr;padding:12px}}
+details{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:0 16px}summary{cursor:pointer;padding:14px 0;font-size:17px;font-weight:600}details[open]{padding-bottom:16px}
+input[type=number]{width:96px}.act{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1.4fr);gap:8px;border-top:1px solid var(--line);padding:10px 0}.act .row{grid-column:1/-1}.act input{width:100%}.act .row input{width:84px}
+#qr svg{width:190px;height:auto;border-radius:6px;display:block;margin:10px 0}#qr:empty{display:none}
+</style>
+<main>
+<header><h1>Stream Avatar</h1><span id="state" role="status">Starting</span></header>
+<div class="col">
+<section><h2>Picture</h2><div id="view"><span>No picture yet</span></div>
+<div class="row" style="margin-top:10px"><select id="framing" aria-label="What to show"><option value="full">Whole body</option><option value="half">Upper body</option><option value="face">Face</option></select>
+<button id="recenter">Recenter me</button><label class="check"><input type="checkbox" id="mirror">Mirror</label></div></section>
+<section><h2>Problems</h2><ul id="problems"><li class="ok">Nothing found yet</li></ul></section>
+<section><h2>Speed</h2><table id="speed"></table><p id="lowered"></p>
+<div class="row"><select id="power" aria-label="Quality"><option value="">Quality</option><option value="auto">Measure and pick for me</option><option value="low">Low</option><option value="balanced">Balanced</option><option value="high">High</option></select>
+<select id="place" aria-label="Where I am"><option value="">My room</option><option value="desk">At a desk</option><option value="standing">Standing, whole body</option><option value="small_room">Small room</option><option value="low_light">Low light</option><option value="several_people">Other people around</option><option value="wireless">Over Wi-Fi</option><option value="game_beside">Beside a game</option></select>
+<select id="body" aria-label="How I move"><option value="">How I move</option><option value="seated">Sitting or wheelchair</option><option value="small_movements">Small movements, made bigger</option><option value="head_and_face_only">Head and face only</option><option value="full_strength">Everything as tracked</option></select><button id="undo">Undo</button></div></section>
+<details><summary>Moves</summary><p>Save how you stand right now, record a movement, or play one.</p>
+<div class="row"><select id="play" aria-label="Move to play"></select><button id="do">Play</button><button id="letgo">Let go</button></div>
+<label for="movename">Name for a new one</label><div class="row"><input type="text" id="movename" placeholder="my pose"><button id="savepose">Save my pose</button><button id="record">Record</button></div>
+<small>Scripts are text files in <code>data/moves</code>. See docs/MOVES.md.</small></details>
+<details><summary>Stream decks and hotkeys</summary><p>Install the Stream Deck plugin from the <code>streamdeck</code> folder and give it this key:</p><div class="row"><button id="showdeck">Show the deck key</button><code id="deck" hidden></code></div>
+<label for="hotkeys">Hotkeys, one a line, such as <code>ctrl+alt+1 = gesture wave</code></label><textarea id="hotkeys" rows="4" spellcheck="false"></textarea><div class="row"><button id="savekeys">Save hotkeys</button></div></details>
+</div>
+<div class="col">
+<section><h2>Video sources</h2><div id="sources"></div>
+<label for="input">Add a camera number, a file, or a stream address</label><div class="row"><input type="text" id="input" placeholder="0   or   rtsp://192.168.1.20/live"><button class="main" id="add">Add</button></div>
+<label for="lower">When my legs are out of view</label><select id="lower"><option value="auto">Stand and step with me</option><option value="sit">Sit still</option></select></section>
+<section><h2>Avatar</h2><div id="avatar">Loading</div><label for="path">Path to your .vrm file</label><div class="row"><input type="text" id="path" placeholder="D:\Avatars\mine.vrm"><button id="load">Load</button></div>
+<div class="row" style="margin-top:10px"><button id="fix">Match mouth and eyes</button></div></section>
+<section><h2>Lip sync</h2><label for="mic">Sound</label><select id="mic"><option value="off">Off, use the camera</option></select>
+<label for="delay">Delay in milliseconds</label><div class="row"><input type="number" id="delay" step="10" style="width:110px"><span id="lips"></span></div></section>
+<section><h2>OBS</h2><ul id="outs"></ul></section>
+<section><h2>AI control</h2><label class="check"><input type="checkbox" id="control">Let programs with a key move the avatar</label><div class="row"><button class="stop" id="stop">Stop AI control</button></div><small id="playing"></small></section>
+<details><summary>Phones as cameras</summary><label class="check"><input type="checkbox" id="phones">Let phones on my network join</label><div id="phonebox" hidden><div class="row"><select id="phonenr" aria-label="Which phone"><option value="1">First phone</option><option value="2">Second phone</option><option value="3">Third phone</option><option value="4">Fourth phone</option></select><button id="showqr">Show its code</button></div><div id="qr"></div><small id="phonesay"></small></div></details>
+<details><summary>Twitch chat</summary><label class="check"><input type="checkbox" id="chat">Let viewers play the actions below</label><p id="chatstate"></p>
+<div class="row"><button id="chatin">Sign in to Twitch</button><button id="chatout">Sign out</button><button class="stop" id="chatpause">Pause</button></div><p id="chatcode" role="status"></p>
+<label for="client">Client ID of your Twitch app. docs/CHAT.md shows how to get it</label><input type="text" id="client" spellcheck="false">
+<div id="acts"></div><div class="row" style="margin-top:10px"><button id="addact">Add an action</button><button class="main" id="saveacts">Save actions</button></div></details>
+<details><summary>Subtitles</summary><label class="check"><input type="checkbox" id="subs">Show what I say as text</label><p id="substate"></p>
+<div class="row"><button id="sublink">Show the link for OBS</button><button class="stop" id="subhide">Hide now</button></div><div id="sublinkbox"></div>
+<label for="subin">Listen to</label><select id="subin"><option value="same">The same sound as lip sync</option></select>
+<label for="subwords">Words it gets wrong, one a line, such as <code>mick a = Mika</code></label><textarea id="subwords" rows="3" spellcheck="false"></textarea><label for="subblock">Never show a line with these words, one a line</label><textarea id="subblock" rows="2" spellcheck="false"></textarea><div class="row"><button id="subsave">Save words</button></div>
+<label for="subhold">Wait before showing, in seconds, so I can hide a line</label><input type="number" id="subhold" min="0" max="60" step="0.5">
+<label class="check"><input type="checkbox" id="subcc">Also as closed captions, through OBS</label><label class="check"><input type="checkbox" id="subtw">Also in my Twitch chat</label><div class="row" id="subtwbox"><select id="subwhen" aria-label="When to post"><option value="always">Always</option><option value="asked">For two minutes after someone types !cc</option></select><select id="subacc" aria-label="Account"><option value="mine">From my account</option><option value="other">From another account</option></select><button id="subsign">Sign that account in</button></div></details>
+<details><summary>Limits</summary><label class="check"><input type="checkbox" id="adjust">Lower quality by itself when the computer is busy</label>
+<label for="maxcpu">Most of the processor, percent. 0 is no limit</label><input type="number" id="maxcpu" min="0" max="100"><label for="maxgpu">Most of the graphics card, percent (NVIDIA). 0 is no limit</label><input type="number" id="maxgpu" min="0" max="100"><label for="maxdelay">Longest delay, milliseconds. 0 is no limit</label><input type="number" id="maxdelay" min="0" max="5000"></details>
+<section><h2>Other computers</h2><label class="check"><input type="checkbox" id="link">Let my other computers join</label><div id="peers"></div></section>
+<p id="say" role="alert"></p>
+</div>
+</main>
+<script src="control.js"></script>
+</html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Stream Avatar</title>
+<style>
+body{margin:0;padding:10px 14px;background:#2d2d2d;color:#d8d8d8;font:12px/1.5 "Segoe UI",system-ui,sans-serif}
+label{display:block;margin:10px 0 3px;color:#a9a9a9}input,select{width:100%;box-sizing:border-box;font:inherit;color:#eee;background:#3d3d3d;border:1px solid #555;border-radius:3px;padding:5px}
+input:focus-visible,select:focus-visible{outline:2px solid #6cc3ab}p{margin:8px 0}#state{color:#e0a95a}#state.ok{color:#6cc3ab}hr{border:0;border-top:1px solid #444;margin:14px 0}
+</style>
+<div id="move">
+<label for="pick">Pick a move</label><select id="pick"><option value="">Type one below</option></select>
+<label for="command">Command</label><input id="command" placeholder="gesture wave" spellcheck="false">
+<label for="mode">When pressed</label><select id="mode"><option value="once">Play it once</option><option value="toggle">Press to start, press to stop</option><option value="hold">Only while held</option></select>
+</div>
+<hr>
+<p id="state" role="status">Connecting</p>
+<label for="key">Deck key, from the app's control page</label><input id="key" type="password" autocomplete="off">
+<label for="port">Port</label><input id="port" inputmode="numeric" placeholder="8765">
+<script>
+const $ = id => document.getElementById(id); let ws, me, action, settings = {}, all = {};
+const send = o => ws.readyState === 1 && ws.send(JSON.stringify(o));
+const save = () => { settings = { ...settings, command: $('command').value.trim(), mode: $('mode').value }; send({ event: 'setSettings', context: me, payload: settings }); };
+const saveAll = () => { all = { ...all, key: $('key').value.trim(), port: $('port').value.trim() }; send({ event: 'setGlobalSettings', context: me, payload: all }); };
+const quote = n => /\s/.test(n) ? `"${n}"` : n;
+function fill(m) {
+  const groups = [['Gestures', m.gestures, n => `gesture ${n}`], ['Poses', [...m.ready_poses, ...m.poses], n => `pose ${quote(n)}`], ['Expressions', m.emotions, n => `emotion ${n}`], ['Scripts and recordings', [...m.scripts, ...m.recordings], n => `play ${quote(n)}`],
+    ['Sounds', m.sounds, n => `sound ${quote(n)}`], ['Show', m.avatar_parts, n => `show ${quote(n)}`], ['Hide', m.avatar_parts, n => `hide ${quote(n)}`]];
+  $('pick').replaceChildren(new Option('Type one below', ''), ...groups.filter(g => g[1].length).map(([label, names, fn]) => { const g = document.createElement('optgroup'); g.label = label; g.append(...names.map(n => new Option(n.replaceAll('_', ' '), fn(n)))); return g; }));
+  $('pick').value = $('command').value;
+}
+// Stream Deck calls this when the panel opens.
+window.connectElgatoStreamDeckSocket = (port, uuid, event, info, actionInfo) => {
+  me = uuid; const a = JSON.parse(actionInfo); action = a.action; settings = a.payload.settings ?? {};
+  $('move').hidden = !action.endsWith('.do'); $('command').value = settings.command ?? ''; $('mode').value = settings.mode ?? 'once';
+  ws = new WebSocket(`ws://127.0.0.1:${port}`);
+  ws.onopen = () => { send({ event, uuid }); send({ event: 'getGlobalSettings', context: uuid }); };
+  ws.onmessage = e => { const m = JSON.parse(e.data);
+    if (m.event === 'didReceiveGlobalSettings') { all = m.payload.settings ?? {}; if (document.activeElement !== $('key')) $('key').value = all.key ?? ''; if (document.activeElement !== $('port')) $('port').value = all.port ?? ''; }
+    if (m.event === 'sendToPropertyInspector') { const p = m.payload; $('state').textContent = p.connected ? 'Connected to Stream Avatar' : p.wrong ? 'That key is not right. Copy it again from the control page.' : 'Stream Avatar is not running, or the key is missing.'; $('state').className = p.connected ? 'ok' : ''; if (p.moves) fill(p.moves); } };
+};
+$('pick').onchange = () => { if ($('pick').value) { $('command').value = $('pick').value; save(); } };
+$('command').onchange = $('mode').onchange = save; $('key').onchange = $('port').onchange = saveAll;
+</script>
+</html>

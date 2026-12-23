@@ -1,0 +1,11 @@
+# Your settings, keys, avatars, recordings and downloaded models live here. Never commit it.
+/data/
+.venv/
+node_modules/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.rec.jsonl
+*.pose.json
+/api-keys.json
+/settings.json

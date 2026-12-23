@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Subtitles</title>
+<style>
+html,body{margin:0;height:100%;background:transparent;overflow:hidden}
+#box{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:4vh 5vw;box-sizing:border-box}
+#box.top{justify-content:flex-start}#text{max-width:min(90vw,34em);text-align:center;font:600 44px/1.3 "Segoe UI",system-ui,sans-serif;color:#fff;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
+#text span{background:rgba(0,0,0,.75);padding:.08em .35em;box-decoration-break:clone;-webkit-box-decoration-break:clone;border-radius:.12em}
+#text p{margin:0}
+</style>
+<div id="box"><div id="text" role="log" aria-live="polite"></div></div>
+<script>
+const box = document.getElementById('box'), text = document.getElementById('text'), k = new URLSearchParams(location.search).get('k') ?? ''; let end = 0;
+// The words of one line, then the next. Text is always set as text, never as markup.
+function line(m) { const p = document.createElement('p'), s = document.createElement('span'); s.textContent = m.text; p.append(s); text.replaceChildren(p); end = performance.now() + m.seconds * 1000; }
+function look(m) { text.style.fontSize = m.size + 'px'; text.style.maxHeight = (m.lines * 1.3) + 'em'; if (m.font) text.style.fontFamily = JSON.stringify(m.font) + ',"Segoe UI",sans-serif'; text.style.color = m.color || '#fff'; box.className = m.position === 'top' ? 'top' : '';
+  document.getElementById('back')?.remove(); const st = document.createElement('style'); st.id = 'back'; document.head.append(st); st.sheet.insertRule('#text span{}'); st.sheet.cssRules[0].style.background = m.back || 'rgba(0,0,0,.75)'; }
+function join() { const w = new WebSocket(`ws://${location.host}/ws/view?k=${encodeURIComponent(k)}`); w.onmessage = e => { const m = JSON.parse(e.data); if (m.type === 'line') line(m); else if (m.type === 'look') look(m); else if (m.type === 'clear') text.replaceChildren(); }; w.onclose = () => { text.replaceChildren(); setTimeout(join, 2000); }; }
+setInterval(() => { if (end && performance.now() > end) { text.replaceChildren(); end = 0; } }, 200); join();
+</script>
+</html>

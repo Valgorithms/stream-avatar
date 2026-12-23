@@ -1,0 +1,99 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.valgorithms.stream-avatar",
+  "Name": "Stream Avatar",
+  "Version": "0.1.0.0",
+  "Author": "Valgorithms",
+  "Description": "Poses, gestures, expressions and scripts for your Stream Avatar, with buttons that show what is playing.",
+  "Category": "Stream Avatar",
+  "CategoryIcon": "imgs/list",
+  "Icon": "imgs/plugin",
+  "CodePath": "bin/plugin.js",
+  "Nodejs": {
+    "Version": "24"
+  },
+  "SDKVersion": 3,
+  "Software": {
+    "MinimumVersion": "7.1"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "13"
+    }
+  ],
+  "PropertyInspectorPath": "ui/settings.html",
+  "Actions": [
+    {
+      "UUID": "com.valgorithms.stream-avatar.do",
+      "Name": "Play a move",
+      "Tooltip": "A pose, gesture, expression, script, sound or avatar part",
+      "Icon": "imgs/list",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/off",
+          "Name": "Off",
+          "TitleAlignment": "bottom"
+        },
+        {
+          "Image": "imgs/on",
+          "Name": "Playing",
+          "TitleAlignment": "bottom"
+        }
+      ]
+    },
+    {
+      "UUID": "com.valgorithms.stream-avatar.stop",
+      "Name": "Stop",
+      "Tooltip": "Press: stop everything playing. Hold for a second: also shut out AI and chat",
+      "Icon": "imgs/stop-list",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/stop",
+          "Name": "Ready",
+          "TitleAlignment": "bottom"
+        },
+        {
+          "Image": "imgs/shut",
+          "Name": "Others shut out",
+          "TitleAlignment": "bottom"
+        }
+      ]
+    },
+    {
+      "UUID": "com.valgorithms.stream-avatar.strength",
+      "Name": "Strength",
+      "Tooltip": "How big the played moves are",
+      "Icon": "imgs/list",
+      "Controllers": [
+        "Encoder"
+      ],
+      "SupportedInMultiActions": false,
+      "Encoder": {
+        "layout": "layouts/strength.json",
+        "TriggerDescription": {
+          "Rotate": "Change strength",
+          "Push": "Back to 100%",
+          "Touch": "Back to 100%"
+        }
+      },
+      "States": [
+        {
+          "Image": "imgs/off"
+        }
+      ]
+    }
+  ]
+}
