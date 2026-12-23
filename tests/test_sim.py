@@ -93,6 +93,18 @@ def test_a_snap_is_eased_and_ordinary_movement_is_not_touched():
     assert max(apart(a, b).max() for a, b in zip(out, out[1:])) < 24
 
 
+def test_a_late_picture_does_not_undo_the_easing():
+    s, out, t = Settle(), [], 0.0
+    for i in range(40):
+        t += 0.12 if i == 21 else 1 / 30  # the picture right after the sudden change comes late
+        a = np.radians(0 if i < 20 else 170) / 2
+        m = Motion(t)
+        m.bones = {'leftUpperArm': np.array([0, 0, np.sin(a), np.cos(a)])}
+        q = s(m).bones['leftUpperArm']
+        out.append(np.degrees(2 * np.arctan2(abs(q[2]), q[3])))
+    assert max(np.diff(out)) < 40 and out[-1] > 165
+
+
 def test_a_part_that_leaves_eases_away():
     mix, out = Mixer(), []
     for i in range(60):

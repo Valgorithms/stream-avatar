@@ -56,7 +56,7 @@ class Settle:
         from .motion import _LINK, BONES, PARENT
         self.names = [b for b in BONES if b in _LINK]
         self.up = [self.names.index(PARENT[b]) if PARENT.get(b) in self.names else -1 for b in self.names]
-        self.t, self.local, self.sets = None, None, {}
+        self.t, self.local, self.sets, self.usual = None, None, {}, 1 / 30
 
     def __call__(self, m):
         dt = 1.0 if self.t is None else m.t - self.t
@@ -65,6 +65,8 @@ class Settle:
         self.t = m.t
         if dt > 0.5 or self.local is None:
             self.sets, self.local = {}, np.tile((0.0, 0.0, 0.0, 1.0), (len(self.names), 1))
+        else:
+            self.usual += (min(dt, 2 * self.usual) - self.usual) * 0.1
         there = [i for i, b in enumerate(self.names) if b in m.bones]
         if there:
             local = self.local.copy()  # a part that isn't seen keeps its last turn, for when it comes back
@@ -96,6 +98,8 @@ class Settle:
         most = np.maximum(0.2 if turns else 0.06, (2.5 * s['speed'] + (1.0 if turns else 0.3)) * dt)  # radians or metres
         snap = step > most
         # What is left of earlier corrections dies away like a door closer: it starts gently and never swings past.
+        # After a picture that came late it goes on from where it was, as nobody saw the part in between.
+        real, dt = dt, min(dt, 1.5 * self.usual)
         k, x, v = np.exp(-dt / self.TIME), s['x'], s['v']
         a = v + x / self.TIME
         x, v = (x + a * dt) * k, (v - a * dt / self.TIME) * k
@@ -105,7 +109,7 @@ class Settle:
         x[np.abs(x).max(1) < 0.002] = 0.0
         moved = bool(x.any())
         out = new if not moved else _turned(x, new) if turns else new + x
-        s.update(was=new, out=out, x=x, v=v, speed=s['speed'] + (np.minimum(step, most) / dt - s['speed']) * (1 - np.exp(-dt / 0.06)))
+        s.update(was=new, out=out, x=x, v=v, speed=s['speed'] + (np.minimum(step, most) / real - s['speed']) * (1 - np.exp(-real / 0.06)))
         return out, moved
 
 

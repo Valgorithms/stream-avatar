@@ -73,6 +73,7 @@ These faults showed up in simulation and are fixed:
 - With a headset and controllers, elbows were up to 27 degrees off, because the app went by average arm lengths. It now learns the length of each arm and where the shoulder is. They are about 8 degrees off now, and legs with real foot trackers gain the same way.
 - A camera that corrected itself could snap an arm or the chest by 90 degrees or more from one picture to the next. Such corrections are now eased in over about a third of a second.
 - An arm that left the picture fell to its resting pose at once. It now eases there.
+- When a busy computer delivered a picture late just after a camera's correction, the easing was skipped and an arm jumped up to 70 degrees. It now goes on easing.
 - A headset that was taken off kept turning the head for up to three seconds. The camera now notices within half a second.
 - When something hid an arm, the camera went on guessing it, and a tracked hand got an elbow up to 100 degrees off. The camera's word on an elbow now counts only while it puts the hand where the controller is.
 
