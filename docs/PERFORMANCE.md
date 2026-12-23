@@ -12,16 +12,27 @@ It times each model on every chip (processor, graphics, NPU), checks that their 
 
 ### A laptop with an NPU
 
-Measured on a Core Ultra 9 275HX with an RTX 5070 Laptop card, plugged in, Windows 11, tracking 24 pictures a second.
+Core Ultra 9 275HX with an RTX 5070 Laptop card, plugged in, Windows 11, tracking 24 pictures a second.
 
-| Runs on | Processor, share of one core | Picture to pose |
-|---|---|---|
-| Processor | 95% | 29 ms |
-| **NPU** | **33%** | **18 ms** |
-| Intel graphics | 62% | 16 ms, but 3D points were 25 cm off |
-| NVIDIA card | 67% | 24 ms, with the hands on the processor |
+| Runs on | Processor, share of one core | Picture to pose | Body points, from the processor's |
+|---|---|---|---|
+| Processor | 84% | 30 ms | |
+| **NPU** | **25%** | **18 ms** | at most 10 mm, on six pictures of a person |
+| Intel graphics | 59% | 18 ms | 0.2 mm |
+| NVIDIA card | 59% | 18 ms | 0.1 mm |
 
-The two graphics rows are from before a fix. The app now asks for full precision, which put Intel's points right in a separate test, and removes the step that NVIDIA's card had no code for. Neither row has been measured again yet.
+The whole app has not picked this NPU by itself since the check of its answers was put right. A noise picture stood in for a person before, and every good NPU failed on that.
+
+### A desktop with a large graphics card
+
+Core i9-13900KF with an RTX 3080 Ti, Windows 11, busy with other work, tracking 24 pictures a second.
+
+| Runs on | Processor, share of one core | Picture to pose | Body points, from the processor's |
+|---|---|---|---|
+| Processor | 50% | 16 ms | |
+| **NVIDIA card** | **46%** | **12 ms**, slowest 5% 23 ms | 0.1 mm |
+
+The app picked the card by itself, and moving the tracking between both worked while it ran.
 
 ### A slow server processor
 
@@ -50,9 +61,9 @@ With `tracking.device` on `auto`:
 
 Another chip is tried before quality goes down. A graphics card that is nearly full with a game gets no tracking, and gives it back when it fills up. The app can read the load of NVIDIA cards only.
 
-Every chip is checked against the processor's answers before it is used. If its body points are more than 25 mm off, it is skipped. If only one model fails, that one runs on the processor. Results are kept for two weeks, or until a driver changes.
+Every chip is checked before it is used. It gets ten real pictures of a person, and its answers are compared with the processor's. An NPU calculates with shorter numbers, so its points land up to about a centimetre elsewhere, which doesn't show on the avatar. A chip is skipped when the typical body point is more than 10 mm off, or when the usual picture's worst point is more than 25 mm off. One odd picture doesn't count. A chip that doesn't see the person in more than a quarter of the pictures is skipped too. If only the hands or the face are wrong, the processor does those. Results are kept for two weeks, until a driver changes, or until a new version of the app checks in another way.
 
-The control page says which chip is used and why, and `status` has it under `chip`. You can name a chip yourself: `NPU`, `CPU`, `GPU`, one of several such as `GPU.1`, or part of its name such as `nvidia`. The app then stays on it, unless it is missing, gives wrong answers or stops working. In those cases it says so and chooses by itself.
+The control page says which chip is used and why, and `status` has it under `chip`. You can name a chip yourself: `NPU`, `CPU`, `GPU`, one of several such as `GPU.1`, or part of its name such as `nvidia`. The app then stays on it. If the check finds its answers wrong, the app still uses it, because you asked for it, and warns you on the control page. If the chip is missing, can't run the models or stops working, the app says so and chooses by itself.
 
 ## Why it is light
 
@@ -120,8 +131,8 @@ An avatar with 255,000 triangles took under 3 ms of processor time a picture for
 | Stream Deck plugin | passes Elgato's own checks; run against a stand-in for its program |
 | Twitch | a stand-in that follows Twitch's documentation |
 | VRChat, SteamVR and VMC messages | read back and compared with the documentation |
-| NPU | whole tracking on one laptop (Core Ultra 9 275HX) |
-| Choosing and moving between chips | stand-in chips on one processor |
+| NPU, Intel and NVIDIA graphics | whole tracking on one laptop, and NVIDIA on one desktop as well |
+| Choosing and moving between chips | stand-in chips on one processor; one desktop with an NVIDIA card |
 | Subtitles | real speech model, computer voices: 12% of words wrong |
 | Lips from sound | computer voices: about 93% of vowels right |
 

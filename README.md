@@ -4,7 +4,7 @@ Stream as your own avatar, moved by any video, without opening VRChat.
 
 It takes a webcam, a phone, a network camera, a file or a stream, works out how you move, and shows your avatar in OBS with a transparent background. The same tracking can also drive VRChat, SteamVR and other avatar programs.
 
-**State: early version (0.1).** It works from video to a real OBS in tests on Linux. The automatic tests also pass on a bare Windows server. Tracking has run on one Windows laptop's NPU. The whole app has not been used on a real Windows desktop, in VRChat or with a headset yet. [What is tested and what is not](docs/PERFORMANCE.md#what-has-been-tested).
+**State: early version (0.1).** It works from video to a real OBS in tests on Linux. The automatic tests also pass on a bare Windows server. Tracking has run on one Windows laptop's NPU and on Intel and NVIDIA graphics. The whole app has not been used on a real Windows desktop, in VRChat or with a headset yet. [What is tested and what is not](docs/PERFORMANCE.md#what-has-been-tested).
 
 ## What it does
 

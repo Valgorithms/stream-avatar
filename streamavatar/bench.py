@@ -27,7 +27,7 @@ def models_on(device, n=40):
     """Time and processor time of each tracking model on one chip, and how far its answers are from the processor's.
     A model that fails is listed with its full error, and the others are measured all the same."""
     c = choose.check(device, True, n)
-    out = {k: {x: r[x] for x in ('ms', 'cpu_ms', 'off', 'why', 'trouble') if r.get(x) not in (None, '')} for k, r in c['parts'].items()}
+    out = {k: {x: r[x] for x in ('ms', 'cpu_ms', 'off', 'worst', 'farthest', 'pictures', 'why', 'trouble') if r.get(x) not in (None, '')} for k, r in c['parts'].items()}
     return {**out, 'usable': c['ok'], 'why': c['why'], 'picture_ms': c.get('picture_ms'), 'processor_ms': c.get('cpu_ms')}
 
 
@@ -117,7 +117,7 @@ def text(r):
         L.append(f"{x['id']}: {x['name']}")
         for k in PARTS:
             if 'ms' in m[k]:
-                off = '' if x['id'] == 'CPU' else f", answers {m[k]['off']:g} {choose.UNIT.get(k, 'mm')} from the processor's at most"
+                off = '' if x['id'] == 'CPU' else f", points {m[k]['off']:.1f} {choose.UNIT.get(k, 'mm')} from the processor's, the worst {m[k]['worst']:.1f}"
                 L.append(f"  {k:13} {m[k]['ms']:7.2f} ms a picture, {m[k]['cpu_ms']:7.2f} ms of CPU{off}{' (too far off)' if 'why' in m[k] else ''}")
             else:
                 L += [f'  {k:13} failed, so the processor would do it:', *('      ' + line for line in m[k].get('trouble', '').splitlines())]

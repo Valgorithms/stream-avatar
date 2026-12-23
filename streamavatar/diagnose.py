@@ -61,7 +61,9 @@ def findings(s, cfg, metrics=None):
     elif chip.get('because', '').startswith('you picked ') and ', but ' in chip['because']:
         add('warning', f"{chip['because'][0].upper()}{chip['because'][1:]}, so tracking runs on {chip['name']}.", 'Update that chip\'s driver, or set it to auto.', {'tracking': {'device': 'auto'}})
     for c in chip.get('measured', []):
-        if c['device'] in used and c['why']:
+        if c['device'] in used and c['why'] and not c['ok']:
+            add('warning', f"Tracking runs on {c['name']} because you picked it, but {c['why']}. The avatar may move wrongly.", 'Update that chip\'s driver, or set it to auto.', {'tracking': {'device': 'auto'}})
+        elif c['device'] in used and c['why']:
             add('info', f"{c['name']} needs the processor for part of the tracking: {c['why']}.", 'Update that chip\'s driver. Nothing else is needed.')
     t = s['timings_ms'].get('tracking total', {})
     if t and t['middle'] > 1000 / cfg['tracking']['track_fps']:

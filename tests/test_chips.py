@@ -7,7 +7,7 @@ import time
 import numpy as np
 import pytest
 
-from streamavatar import choose, models, runtime
+from streamavatar import choose, compare, models, runtime
 from streamavatar.config import DEFAULTS
 from streamavatar.metrics import Metrics
 
@@ -23,7 +23,7 @@ def chips(monkeypatch, tmp_path):
     monkeypatch.setattr(choose, '_checks', {})
     monkeypatch.setattr(choose, '_file', lambda: str(tmp_path / 'chips.json'))
     monkeypatch.setenv('STREAMAVATAR_CACHE', str(tmp_path / 'compiled'))
-    real, run, state = runtime.Model._compile, runtime.Model.run, {'slow': {}, 'broken': set(), 'dead': set()}
+    real, run, state = runtime.Model._compile, runtime.Model.run, {'slow': {}, 'broken': set(), 'dead': set(), 'answers': {}}
 
     def compile(self, m, device, threads):
         if (device, os.path.basename(self.path)) in state['broken']:
@@ -38,7 +38,9 @@ def chips(monkeypatch, tmp_path):
         if self.device in state['dead']:
             raise RuntimeError('device lost')
         time.sleep(state['slow'].get(self.device, 0) / 1000)
-        return run(self, x)
+        r = run(self, x)
+        change = state['answers'].get(self.device)
+        return change(os.path.basename(self.path), [a.copy() for a in r]) if change else r
 
     def put(*have, **more):
         monkeypatch.setattr(runtime, 'devices', lambda: sorted((dict(zip(('id', 'kind', 'name', 'rank'), d)) for d in have), key=lambda d: d['rank']))
@@ -92,7 +94,7 @@ def test_spelled_out_models_answer_exactly_the_same(kind, file):
     m = runtime.Model._read(p, None)
     assert runtime.spell_out(m) > 50
     assert not any(o.get_element_type() == ov.Type.f16 for op in m.get_ops() for o in op.outputs())
-    x = choose._picture(ref.shape)
+    x = np.random.default_rng(1).random(ref.shape, np.float32)
     want = [a.copy() for a in ref.run(x)]
     ref._compile(m, 'CPU', 1)
     for a, b in zip(want, ref.run(x)):
@@ -119,14 +121,79 @@ def test_graphics_chips_get_full_precision_and_no_half_size_numbers(monkeypatch,
 
 
 # ---- measuring
-def test_wrong_answers_are_found_and_the_chip_is_refused(chips):
+def off_by(mm, odd=0.0, flag=None):
+    """Answers like another kind of chip's: every point about this far off, and in one picture of nine an odd point this many mm more."""
+    rng, count = np.random.default_rng(5), {}
+
+    def change(file, r):
+        if file == 'face_landmarks_detector.tflite':
+            return r
+        n = count[file] = count.get(file, 0) + 1
+        d = rng.normal(size=(r[3].size // 3, 3))
+        d *= mm / 1000 / np.linalg.norm(d, axis=1, keepdims=True)
+        if n % 9 == 4:
+            d[-1] += odd / 1000
+        r[3] = r[3] + d.reshape(r[3].shape).astype(np.float32)
+        if flag is not None:
+            r[1] = np.full_like(r[1], flag)
+        return r
+    return change
+
+
+def test_the_pictures_show_a_person_and_noise_does_not():
+    c = compare.cutouts()
+    assert len(c['body']) == sum(map(len, compare.FRAMES.values())) and min(map(len, c.values())) >= compare.LEAST
+    for part in ('body', 'body (light)', 'hand', 'face'):
+        kind, file, keep = choose.PARTS[part][:3]
+        m = runtime.Model(models.path(kind, file), keep)
+        assert min(compare.seen(part.split()[0], m.picture(x)) for x in c[part.split()[0]]) > 0.5, part
+        assert compare.seen(part.split()[0], m.picture(np.random.default_rng(1).integers(0, 255, m.shape[1:], np.uint8))) < 0.5, part
+
+
+def test_a_slightly_different_chip_is_good(chips):
+    chips(NPU, INTEL, CPU, answers={'NPU': off_by(5, odd=300)})  # like a real NPU, with one odd picture in nine
+    c = choose.Chips(Metrics())
+    assert c.choose('auto', 10) == 'NPU' and 'least power' in c.because
+    p = choose.check('NPU')['parts']
+    assert 4 < p['body']['off'] < 6 and p['body']['worst'] < 10 and p['body']['farthest'] > 300 and p['body']['pictures'] == 10
+    assert not any('why' in x for x in p.values()) and 'skipped' not in said(c) and 'needs the processor' not in said(c)
+
+
+@pytest.mark.parametrize('change,why', [(off_by(250), 'body points were 250 mm off'), (off_by(18), 'body points were 18 mm off'), (off_by(float('nan')), 'body points were nan mm off'), (off_by(1, flag=0.1), 'missed the body in 10 of 10')])
+def test_a_wrong_chip_is_not_chosen(chips, change, why):
+    chips(NPU, CPU, answers={'NPU': change})
+    c = choose.Chips(Metrics())
+    assert c.choose('auto') == 'CPU'
+    assert why in choose.check('NPU')['why'] and why in said(c)
+    assert not os.path.exists(choose._file())  # so the next start looks again
+
+
+def test_short_numbers_are_found_wrong_on_real_pictures(chips):
     if 'BF16' not in runtime.core().get_property('CPU', 'OPTIMIZATION_CAPABILITIES'):
         pytest.skip('this processor has no short number format to be wrong with')
     chips(INTEL, CPU, short={'GPU.0'})
     c = choose.Chips(Metrics())
-    assert c.choose('GPU') == 'CPU'
-    assert 'mm off' in c.because and 'you picked GPU' in c.because
+    assert c.choose('auto') == 'CPU' and choose.check('GPU.0')['parts']['body']['worst'] > 100
+
+
+def test_a_wrong_chip_you_name_is_used_with_a_warning(chips):
+    from streamavatar.detect import PoseTracker
+    from streamavatar.diagnose import findings
+    chips(NPU, CPU, answers={'NPU': off_by(250)})
+    c = choose.Chips(Metrics())
+    assert c.choose('NPU') == 'NPU' and 'you picked it, although its body points were 250 mm off' in c.because
+    assert 'may move wrongly' in said(c) and 'was skipped' not in said(c)
+    assert PoseTracker('full', 'NPU').marks.device == PoseTracker('lite', 'NPU').marks.device == 'NPU'
+    assert runtime.Model(models.path('hand', HAND), None, 'NPU').device == 'CPU'  # wrong hands still go to the processor
+    f = findings({'cameras': [], 'timings_ms': {}, 'outputs': [], 'renderer': {'connected': True}, 'chip': c.status()}, DEFAULTS)
+    assert any('because you picked it, but its body points were 250 mm off' in x['problem'] for x in f)
     assert c.choose('auto') == 'CPU'
+
+
+def test_a_chip_you_name_that_cannot_run_is_not_used(chips):
+    chips(NVIDIA, CPU, broken={('GPU.1', 'pose_landmarks_detector.tflite')})
+    c = choose.Chips(Metrics())
+    assert c.choose('GPU') == 'CPU' and 'you picked GPU, but' in c.because
 
 
 def test_one_failing_model_does_not_cost_the_whole_chip(chips):
@@ -153,6 +220,20 @@ def test_measurements_are_kept_for_the_next_start(chips, tmp_path):
     assert choose.check('NPU')['ok']
     kept = json.loads((tmp_path / 'chips.json').read_text())
     assert len(kept) == 1
+
+
+def test_results_from_an_older_check_are_measured_again(chips, tmp_path):
+    chips(NPU, INTEL, CPU)
+    choose.check('NPU')
+    choose.check('GPU.0')
+    file = tmp_path / 'chips.json'
+    kept = json.loads(file.read_text())
+    assert len(kept) == 2  # the second chip doesn't push the first one out
+    old = {k.replace(choose.MEASURED, 'v1'): {**v, 'ok': False, 'why': 'from before'} for k, v in kept.items()}
+    file.write_text(json.dumps(old))
+    choose._checks.clear()
+    assert choose.check('NPU')['ok']
+    assert [k.endswith(choose.MEASURED) for k in json.loads(file.read_text())] == [True]
 
 
 # ---- choosing

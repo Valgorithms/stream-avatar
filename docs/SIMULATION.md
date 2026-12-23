@@ -106,8 +106,8 @@ None of this has run on the real thing. When real devices are there, start here.
 **Two computers**
 
 1. The laptop's NPU over a real cable and real Wi-Fi, with VRChat running on the main PC. `bench --helper` measures it.
-2. The Intel and NVIDIA chips after the last fixes. `bench` measures them; no camera or headset is needed.
+2. An NPU that the app picks by itself, and gives up for a graphics chip when speed needs it. `bench` shows the first; no camera or headset is needed.
 
-**Everything else:** daily use on a Windows desk, hotkeys, a real Twitch channel, a real Stream Deck, the Whisper speech models, an avatar exported from a VRChat project, and moving between real chips while it runs.
+**Everything else:** daily use on a Windows desk, hotkeys, a real Twitch channel, a real Stream Deck, the Whisper speech models and an avatar exported from a VRChat project.
 
 `save_report` writes down what the app saw, with no serial numbers, addresses or pictures.

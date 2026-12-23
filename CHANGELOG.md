@@ -3,8 +3,8 @@
 ## Not released yet
 
 - Tracking runs on the NPU by default, moves to a graphics chip when speed needs it, and goes back. Without an NPU, the best measured chip is used. The control page says which one and why.
-- Every chip's answers are checked. One that is wrong is not used, even when you pick it.
-- Intel graphics: full precision, since 3D points were 25 cm off without it. NVIDIA: the hand model no longer needs a step the card can't do. Both still need a run on real chips.
+- Every chip's answers are checked on real pictures of a person, by the typical point and the usual worst one. A wrong chip is never picked by the app. If you name it yourself, it is used and you are warned.
+- Intel graphics: full precision, since 3D points were 25 cm off without it. NVIDIA: the hand model no longer needs a step the card can't do. Both were measured on real chips.
 - Hybrid mode: headset, controllers, tracked hands and trackers from SteamVR lead the body parts they measure, and cameras fill the gaps. They join and leave while it runs and line up by themselves. Tested with pretend devices only.
 - `simulate`: the whole app on a pretend person, webcam, headset, laptop, VRChat and OBS, measured against the true movement. On the control page, the command line, the API and as AI tools. 20 scenes, played on GitHub after each change.
 - Sudden corrections by a camera are eased in, and a part that leaves the picture eases to its resting pose. Both could snap by 90 degrees before.

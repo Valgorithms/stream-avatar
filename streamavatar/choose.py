@@ -2,7 +2,7 @@
 
 An NPU comes first when there is one, because it uses the least power. When it can't hold the picture rate or the delay
 you asked for, cameras move to a graphics chip that measured faster, and go back later. Without an NPU, every chip is
-measured and the best one is taken. A chip that gives wrong answers is never used.
+measured and the best one is taken. A chip that gives wrong answers is only used if you name it, and the app says so.
 """
 import json
 import os
@@ -12,21 +12,15 @@ import time
 import numpy as np
 
 from . import models, runtime
+from .compare import compare
 
-# part: (folder, file, answers kept, runs in one picture, answer to compare, millimetres or pixels a unit, most it may differ)
-PARTS = {'body': ('pose_full', 'pose_landmarks_detector.tflite', [0, 1, 3, 4], 1, 3, 1000, 25), 'body (light)': ('pose_lite', 'pose_landmarks_detector.tflite', [0, 1, 3, 4], 0, 3, 1000, 40),
-         'hand': ('hand', 'hand_landmarks_detector.tflite', None, 2, 3, 1000, 20), 'face': ('face', 'face_landmarks_detector.tflite', None, 1, 0, 1, 10)}
+MEASURED = 'v2'  # goes up when measuring changes, so that results kept from an older version are measured again
+# part: (folder, file, answers kept, runs in one picture, answer to compare, millimetres or pixels a unit, how far the typical point and the usual worst point may be off)
+PARTS = {'body': ('pose_full', 'pose_landmarks_detector.tflite', [0, 1, 3, 4], 1, 3, 1000, (10, 25)), 'body (light)': ('pose_lite', 'pose_landmarks_detector.tflite', [0, 1, 3, 4], 0, 3, 1000, (12, 40)),
+         'hand': ('hand', 'hand_landmarks_detector.tflite', None, 2, 3, 1000, (8, 20)), 'face': ('face', 'face_landmarks_detector.tflite', None, 1, 0, 1, (4, 10))}
 UNIT = {'face': 'pixels'}  # the others are in millimetres
 OVERHEAD = 6  # ms a picture for cutting out, bones and the small face model, on any chip
 _checks, _busy = {}, threading.Lock()
-
-
-def _picture(shape):
-    """The same made-up picture every time: noise with a darker upright shape."""
-    h, w = shape[1:3]
-    x = np.clip(np.random.default_rng(1).normal(0.5, 0.2, shape), 0, 1).astype(np.float32)
-    x[0, h * 5 // 32:h * 29 // 32, w * 11 // 32:w * 21 // 32] *= 0.4
-    return x
 
 
 def _key(device):
@@ -38,13 +32,14 @@ def _key(device):
         except Exception:
             pass
     import openvino
-    return ' | '.join([*out, openvino.__version__, 'v1'])
+    return ' | '.join([*out, openvino.__version__, MEASURED])
 
 
 def check(device, fresh=False, n=25):
     """Run every tracking model on a chip: speed, processor time, and how far its answers are from the CPU's.
 
-    {'device', 'name', 'ok', 'why', 'parts': {part: {ms, cpu_ms, off} or {note, trouble}}, 'picture_ms', 'cpu_ms'}.
+    {'device', 'name', 'ok', 'why', 'runs', 'parts': {part: {ms, cpu_ms, off, worst} or {note, trouble}}, 'picture_ms', 'cpu_ms'}.
+    ok: its answers are right. runs: it can do the work at all, so you may still name it.
     A model that fails or answers wrongly will run on the CPU instead, and the sums count it that way."""
     d = next((x for x in runtime.devices() if x['id'] == device), None)
     if d is None:
@@ -66,7 +61,7 @@ def check(device, fresh=False, n=25):
 
 def _measure(d, n):
     device, out = d['id'], {}
-    for part, (kind, file, keep, _, at, unit, most) in PARTS.items():
+    for part, (kind, file, keep, _, at, unit, limit) in PARTS.items():
         p = models.path(kind, file)
         runtime.unfit.pop((device, file), None)
         m = runtime.Model(p, keep, device)
@@ -74,23 +69,23 @@ def _measure(d, n):
             out[part] = {'note': m.note, 'trouble': m.trouble, 'why': m.note}
             continue
         ms, cpu = m.time(n)
-        off = 0.0
+        out[part] = {'ms': round(ms, 2), 'cpu_ms': round(cpu, 2), 'off': 0.0, 'worst': 0.0}
         if device != 'CPU':
-            x = _picture(m.shape)
-            mine = [a.copy() for a in m.run(x)]
-            ref = runtime.Model(p, keep, 'CPU').run(x)
-            off = float(np.abs(mine[at] - ref[at]).max()) * unit
-        out[part] = {'ms': round(ms, 2), 'cpu_ms': round(cpu, 2), 'off': round(off, 2)}
-        if not off <= most:  # also true for answers that are not numbers
-            out[part]['why'] = f"its {part} points were {off:.0f} {UNIT.get(part, 'mm')} off"
+            r = compare(part, m, runtime.Model(p, keep, 'CPU'), at, unit, limit)
+            out[part].update({k: round(v, 2) for k, v in r.items() if k != 'wrong'})
+            if r['wrong']:
+                out[part]['why'] = r['wrong']
     good = lambda k: 'why' not in out[k]
-    r = {'device': device, 'name': d['name'], 'kind': d['kind'], 'rank': d['rank'], 'parts': out, 'ok': good('body') and good('body (light)'), 'why': ''}
+    r = {'device': device, 'name': d['name'], 'kind': d['kind'], 'rank': d['rank'], 'parts': out, 'ok': good('body') and good('body (light)'), 'runs': 'ms' in out['body'] and 'ms' in out['body (light)'], 'why': ''}
     if not r['ok']:
         r['why'] = next(out[k]['why'] for k in ('body', 'body (light)') if not good(k))
+    else:
+        r['why'] = '; '.join(out[k]['why'] for k in out if not good(k))
+    if not r['runs']:
         return r
-    r['why'] = '; '.join(out[k]['why'] for k in out if not good(k))
-    slow = out if all(map(good, out)) else check_cpu()['parts']
-    use = {k: out[k] if good(k) else slow[k] for k in out}
+    mine = lambda k: good(k) or k.startswith('body')
+    slow = out if all(map(mine, out)) else check_cpu()['parts']
+    use = {k: out[k] if mine(k) else slow[k] for k in out}
     body, face, hand = use['body']['ms'], use['face']['ms'], use['hand']['ms']
     # The processor does face and hands side by side; another chip takes them one after the other.
     r['picture_ms'] = round(body + (max(face, hand) if device == 'CPU' else face + 2 * hand), 2)
@@ -110,19 +105,22 @@ def _file():
     return os.path.join(models.root(), 'chips.json')
 
 
-def _load():
+def _kept():
+    """Results from earlier starts. Those from an older version of the check, or older than two weeks, don't count."""
     try:
         with open(_file(), encoding='utf-8') as f:
-            kept = {k: v for k, v in json.load(f).items() if time.time() - v['when'] < 14 * 86400 and set(v['parts']) == set(PARTS)}
+            return {k: v for k, v in json.load(f).items() if k.endswith(f' | {MEASURED}') and time.time() - v['when'] < 14 * 86400 and set(v['parts']) == set(PARTS)}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        kept = {}
-    return {**kept, **_checks}
+        return {}
+
+
+def _load():
+    return {**_kept(), **_checks}
 
 
 def _save(key, r):
     try:
-        old = {k: v for k, v in _load().items() if 'when' in v}
-        old[key] = {**r, 'when': time.time()}
+        old = {**_kept(), key: {**r, 'when': time.time()}}
         tmp = _file() + f'.{os.getpid()}'
         with open(tmp, 'w', encoding='utf-8') as f:
             json.dump(old, f, indent=1)
@@ -161,12 +159,12 @@ class Chips:
         self.moved, self.returned, self.patience, self.left = -1e9, -1e9, 30.0, {}
 
     # ---- the choice
-    def _check(self, d):
+    def _check(self, d, named=False):
         try:
             r = check(d['id'])
         except Exception as e:
             r = {'device': d['id'], 'name': d['name'], 'ok': False, 'why': f'{type(e).__name__}: {e}'.splitlines()[0][:200], 'parts': {}}
-        if r['why'] and self.checks.get(d['id']) != r:
+        if r['why'] and self.checks.get(d['id']) != r and not (named and r.get('runs') and not r['ok']):  # one you named says it in its own words
             self.metrics.event('warning', f"{d['name']} ({d['id']}) {'needs the processor for some of the work' if r['ok'] else 'was skipped'}: {r['why']}")
         self.checks[d['id']] = r
         return r
@@ -187,7 +185,9 @@ class Chips:
         return n if id.split('.')[0] in n else f'{n} ({id})'
 
     def choose(self, want='auto', fps=30, cameras=1):
-        """The chip to start on. A chip you name is kept, unless it isn't there or its answers are wrong."""
+        """The chip to start on. A chip you name is kept as long as it is there and runs.
+
+        If its answers are wrong it is still used, since you may know better, and the app warns. Its hands and face go to the processor then, if those are wrong."""
         want = (want or 'auto').strip()
         self.want, self.fps, self.cameras = want, fps, max(1, cameras)
         self.over = self.calm = None
@@ -199,9 +199,14 @@ class Chips:
             fit = fit or [d for d in have if w in d['name'].upper()]
             if any(d['id'] == 'CPU' for d in fit):
                 return self._set('CPU', 'you picked it')
-            got = best([self._check(d) for d in fit])
+            got = best([self._check(d, True) for d in fit])
             if got:
                 return self._set(got['device'], 'you picked it')
+            got = next((c for c in (self.checks[d['id']] for d in fit) if c.get('runs')), None)
+            if got:
+                runtime.unfit.pop((got['device'], PARTS['body'][1]), None)
+                self.metrics.event('warning', f"{got['name']} tracks because you picked it, but {got['why']}. The avatar may move wrongly.")
+                return self._set(got['device'], f"you picked it, although {got['why']}")
             why = self.checks[fit[0]['id']]['why'] if fit else f"this computer has no {want}"
             lead = f'you picked {want}, but {why}'
             self.metrics.event('warning', f'{want} can\'t be used for tracking: {why}. The app chooses by itself.')
