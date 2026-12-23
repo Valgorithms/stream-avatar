@@ -59,6 +59,8 @@ def parse(spec):
         if kind == 'udp':
             return 'url', f'udp://0.0.0.0:{port}', {'fifo_size': '200000', 'overrun_nonfatal': '1'}
         return 'url', f'tcp://0.0.0.0:{port}', {'listen': '1'}
+    if s in ('sim:front', 'sim:side'):
+        return 'sim', s[4:], {}
     m = re.match(r'([a-z][a-z0-9+.-]*)://', s, re.I)
     if m and m[1].lower() in SCHEMES:
         return 'url', s, {}
@@ -159,7 +161,7 @@ class Source:
         while not self._stop:
             before, t0 = self.decoded, time.monotonic()
             try:
-                {'camera': self._camera, 'screen': self._screen, 'phone': self._phone}.get(self.kind, self._av)()
+                {'camera': self._camera, 'screen': self._screen, 'phone': self._phone, 'sim': self._sim}.get(self.kind, self._av)()
                 if self.kind == 'file' and not self.loop:
                     self.state, self.finished = 'finished', True
                     return
@@ -168,6 +170,8 @@ class Source:
                 why = 'The stream ended.'
             except SourceError as e:
                 why = str(e)
+                if self.kind == 'sim':
+                    wait = 0.5
             except Exception as e:  # FFmpeg raises many kinds; the text is what helps
                 why = explain(e, self)
                 if why.startswith('No answer') and nobody_home(self.value):
@@ -230,6 +234,15 @@ class Source:
             img = cv2.imdecode(np.frombuffer(f[0], np.uint8), cv2.IMREAD_COLOR)
             if img is not None and max(img.shape[:2]) <= 2000:
                 self._push(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
+
+    def _sim(self):
+        from . import sim
+        if sim.WORLD is None:
+            raise SourceError('This pretend camera works only during a simulation. Start one with "simulate".')
+        try:
+            sim.WORLD.webcam(self.value, self._push, lambda: self._stop)
+        except OSError:
+            raise SourceError('The pretend camera is unplugged.') from None
 
     def _screen(self):
         import mss

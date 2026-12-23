@@ -6,66 +6,16 @@
 A laptop's NPU answers in about 2 ms where this computer's processor needs 8, so read the network's part, not the totals.
 """
 import os
-import random
 import signal
 import socket
 import subprocess
 import sys
-import threading
 import time
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 sys.path.insert(0, ROOT)
 
-# one way: usual ms, spread, share of messages that hang, how long they hang
-NETS = {'cable': (0.3, 0.1, 0, 0), 'good Wi-Fi': (1.5, 0.7, 0.002, 25), 'poor Wi-Fi': (6, 5, 0.03, 90)}
-
-
-class Net:
-    """Passes a connection on, late. Order is kept, as TCP does."""
-
-    def __init__(self, to, net):
-        self.to, self.net, self.server = to, net, socket.create_server(('127.0.0.1', 0))
-        self.port = self.server.getsockname()[1]
-        threading.Thread(target=self._accept, daemon=True).start()
-
-    def _accept(self):
-        while True:
-            try:
-                a, _ = self.server.accept()
-                b = socket.create_connection(('127.0.0.1', self.to))
-            except OSError:
-                return
-            for x, y in ((a, b), (b, a)):
-                x.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-                threading.Thread(target=self._pass, args=(x, y), daemon=True).start()
-
-    def _pass(self, a, b):
-        import queue
-        q = queue.Queue()
-
-        def out():
-            while True:
-                at, d = q.get()
-                time.sleep(max(0, at - time.monotonic()))
-                try:
-                    b.sendall(d) if d else b.shutdown(socket.SHUT_RDWR)
-                except OSError:
-                    return
-                if not d:
-                    return
-        threading.Thread(target=out, daemon=True).start()
-        last = 0.0
-        while True:
-            try:
-                d = a.recv(1 << 18)
-            except OSError:
-                d = b''
-            usual, spread, share, hang = self.net
-            last = max(last, time.monotonic() + max(0.05, random.gauss(usual, spread)) / 1000 + (hang / 1000 if random.random() < share else 0))
-            q.put((last, d))
-            if not d:
-                return
+from streamavatar.sim.laptop import NETS, Net  # noqa: E402
 
 
 def main_app(tmp, port, clip, **more):
@@ -142,5 +92,5 @@ def run(name, clip):
 
 if __name__ == '__main__':
     os.environ.setdefault('STREAMAVATAR_HOME', os.path.join(ROOT, 'data'))
-    for n in sys.argv[1:] or NETS:
+    for n in sys.argv[1:] or ('cable', 'good_wifi', 'poor_wifi'):
         run(n, os.path.join(ROOT, 'tests', 'data', 'front.mp4'))

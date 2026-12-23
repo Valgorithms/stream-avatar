@@ -91,11 +91,31 @@ class Limb:
         return up, u * n - up, Q.cross(s, u)
 
 
-def reach(body, limb, bones, s, W, at, wrist, elbow, trust, q_hand, k, dt):
-    """An arm to a measured wrist. q_hand may be None: the hand then keeps its turn against the forearm."""
+def halves(W, limb):
+    """Which way the two halves of an arm or leg point."""
+    way = X * SIDE[limb[:-3]] if limb.endswith('Arm') else -Y
+    return Q.rot(W[limb[:-3] + 'Upper' + limb[-3:]], way), Q.rot(W[limb[:-3] + 'Lower' + limb[-3:]], way)
+
+
+def parts(body, limb):
+    """Lengths of the two halves for a person of average build."""
+    a, b = (limb[:-3] + 'LowerArm', limb[:-3] + 'Hand') if limb.endswith('Arm') else (limb[:-3] + 'LowerLeg', limb[:-3] + 'Foot')
+    i = 0 if limb.endswith('Arm') else 1
+    return abs(LINKS[a][i]) * body.height, abs(LINKS[b][i]) * body.height
+
+
+def elbow_side(s, hand):
+    """Which way an elbow points that nobody sees, by where the hand is. hand: from the shoulder, in the chest's own directions,
+    in arm lengths. Hanging or reaching low it points back, in front of the chest down, and with the hand near the head outwards."""
+    at = np.array([np.interp(hand[1], (-0.7, -0.2, 0.3), v) for v in ((0.3, 0.55, 0.9), (-0.3, -0.75, -0.4), (-0.9, -0.35, -0.2))])
+    return at * (SIDE[s], 1, 1)
+
+
+def reach(body, limb, size, bones, s, W, start, wrist, elbow, trust, q_hand, k, dt):
+    """An arm to a measured wrist. start: the shoulder. size: how long the arm is against an average one. q_hand may be None: the hand then keeps its turn against the forearm."""
     sign = SIDE[s]
     rest = X * sign
-    up, fore, n = limb(at[s + 'UpperArm'], wrist, abs(body.link(s + 'LowerArm')[0]), abs(body.link(s + 'Hand')[0]), elbow, Q.rot(W[s + 'UpperArm'], -Y * sign), trust, dt)
+    up, fore, n = limb(start, wrist, *(x * size for x in parts(body, s + 'Arm')), elbow, Q.rot(W[s + 'UpperArm'], -Y * sign), trust, dt)
     q_up, q_lo = Q.align(rest, -Y * sign, up, n), Q.align(rest, -Y * sign, fore, n)
     new = {s + 'UpperArm': Q.mul(Q.conj(W[s + 'Shoulder']), q_up), s + 'LowerArm': Q.mul(Q.conj(q_up), q_lo)}
     if q_hand is not None:
@@ -107,9 +127,9 @@ def reach(body, limb, bones, s, W, at, wrist, elbow, trust, q_hand, k, dt):
     mix(bones, new, k)
 
 
-def stand(body, limb, bones, s, W, at, ankle, knee, q_foot, k, dt):
+def stand(body, limb, size, bones, s, W, start, ankle, knee, q_foot, k, dt):
     """A leg to a measured ankle."""
-    thigh, shin, n = limb(at[s + 'UpperLeg'], ankle, abs(body.link(s + 'LowerLeg')[1]), abs(body.link(s + 'Foot')[1]), knee, Q.rot(W['hips'], X), 0.15, dt)
+    thigh, shin, n = limb(start, ankle, *(x * size for x in parts(body, s + 'Leg')), knee, Q.rot(W['hips'], X), 0.15, dt)
     q_up, q_lo = Q.align(-Y, X, thigh, n), Q.align(-Y, X, shin, n)
     foot = q_foot if q_foot is not None else W[s + 'Foot']
     mix(bones, {s + 'UpperLeg': Q.mul(Q.conj(W['hips']), q_up), s + 'LowerLeg': Q.mul(Q.conj(q_up), q_lo), s + 'Foot': Q.mul(Q.conj(q_lo), foot)}, k)

@@ -178,6 +178,82 @@ def bench(argv):
     go(p.parse_args(argv))
 
 
+def simulate(argv):
+    from .sim import NOTE
+    from .sim.scenes import SCENES
+    p = argparse.ArgumentParser(prog='streamavatar simulate', description='Run the whole app with pretend hardware and measure it against the true movement.', epilog='Scenes: ' + ', '.join(SCENES))
+    p.add_argument('scene', nargs='*', help='which to play; left out, all of them, which takes about ten minutes')
+    p.add_argument('--list', action='store_true', help='say what each scene does')
+    p.add_argument('--camera', default='{}', metavar='JSON', help='faults for the pretend camera, such as {"light": 0.3}')
+    p.add_argument('--seconds', type=float, help='how long; 0 keeps going until you press Ctrl+C')
+    p.add_argument('--mine', action='store_true', help='use my own settings where the scene names none; left out, the normal ones')
+    p.add_argument('--open', action='store_true', help='open the control page, to watch or to make things happen')
+    p.add_argument('--json', metavar='FILE', help='save the full results')
+    a = p.parse_args(argv)
+    if a.list:
+        for k, v in SCENES.items():
+            print(f"{k:18}{v['doc']}")
+        return
+    bad = [n for n in a.scene if n not in SCENES]
+    if bad:
+        sys.exit(f'There is no scene "{bad[0]}". They are: {", ".join(SCENES)}.')
+    import socket
+    from .config import DEFAULTS, Config
+    from .engine import App
+    cfg = Config()
+    if not a.mine:
+        cfg.data = json.loads(json.dumps(DEFAULTS))
+    names = a.scene or list(SCENES)
+    cfg.fresh, cfg.save = False, lambda: None  # nothing here changes your settings
+    new = {'sources': [], 'window': False, 'auto_setup': False, 'chat': {'on': False}, 'phones': {'on': False}, 'link': {'on': False}}
+    if not any(SCENES[n]['draw'] for n in names) and not a.open:
+        new.update(avatar='off', outputs={'raw': {'on': False}, 'spout': {'on': False}})
+    with socket.socket() as s:  # beside an app that is running already
+        s.settimeout(0.3)
+        if s.connect_ex(('127.0.0.1', cfg['port'])) == 0:
+            with socket.create_server(('127.0.0.1', 0)) as free:
+                new['port'] = free.getsockname()[1]
+    cfg.change(new, save=False)
+    done, app, out = leave_cleanly(), App(cfg, software=sys.platform != 'win32'), {}
+    try:
+        app.start()
+        print(f'{NOTE}\nControl page: {app.server.page}\n', flush=True)
+        if a.open:
+            import webbrowser
+            webbrowser.open(app.server.page)
+        for n in names:
+            r = _play(app, n, json.loads(a.camera), a.seconds)
+            out[n] = r
+            m = r['result']
+            print(f"{'     ' if r['passed'] is None else 'ok   ' if r['passed'] else 'FAIL '}{n:18}" + (f"{m['all_degrees_off']} degrees off, {m['jumps']} jumps, {m['delay_ms']} ms behind" if m.get('delay_ms') is not None else 'nothing measured'), flush=True)
+            for c in r['checks']:
+                if not c['ok']:
+                    print(f"       {c['what']} is {c['is']}, and may be {c['least'] if c['least'] is not None else 'anything'} to {c['most'] if c['most'] is not None else 'anything'}", flush=True)
+    except KeyboardInterrupt:
+        pass
+    except (ValueError, RuntimeError) as e:
+        app.stop()
+        done()
+        sys.exit(str(e))
+    app.stop()
+    done()
+    if a.json:
+        with open(a.json, 'w', encoding='utf-8') as f:
+            json.dump(out, f, indent=1, default=float)
+    if any(r['passed'] is False for r in out.values()):
+        sys.exit(1)
+
+
+def _play(app, name, camera, seconds):
+    s = app.simulate(name, camera=camera or None, seconds=seconds)
+    try:
+        while not s.ended.wait(0.3):
+            pass
+    except KeyboardInterrupt:
+        s.stop()
+    return s.report
+
+
 def docs(argv):
     from . import api, settingsdoc
     for name, make in (('API.md', api.markdown), ('SETTINGS.md', settingsdoc.markdown)):
@@ -217,7 +293,7 @@ def check_project(argv):
         sys.exit(str(e))
 
 
-COMMANDS = {'check-project': check_project, 'help': help_, 'track': track, 'screen': screen, 'mcp': mcp, 'bench': bench, 'docs': docs, 'steamvr': steamvr}
+COMMANDS = {'check-project': check_project, 'help': help_, 'track': track, 'screen': screen, 'mcp': mcp, 'bench': bench, 'docs': docs, 'simulate': simulate, 'steamvr': steamvr}
 
 
 def main():

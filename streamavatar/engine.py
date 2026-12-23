@@ -12,6 +12,7 @@ from . import __version__, frames, lipfix, quat as Q
 from .api import Keys
 from .browser import Renderer
 from .config import DEFAULTS, Config
+from .filters import Settle
 from .fusion import Fusion
 from .choose import Chips
 from .governor import Governor, Meter
@@ -59,6 +60,7 @@ class App:
         self.sources, self.trackers, self.outputs, self.layers = [], [], {}, {}
         self.renderer, self.cond, self.fresh, self._stop, self.last = None, threading.Condition(), False, False, None
         self.device, self.team, self.link, self.on_mixed, self.chips, self.hybrid = 'CPU', None, None, None, Chips(self.metrics), None
+        self.simulation, self.simulated, self.settle = None, None, Settle()
         self.lock = threading.RLock()
         self.performer, self.osc, self.keys = Performer(), None, Keys()
         self.bus, self.plugins = Bus(self.metrics), {}
@@ -90,6 +92,8 @@ class App:
         return self
 
     def stop(self):
+        if self.simulation:
+            self.simulation.stop()
         self._stop = True
         self.lips.stop()
         if self.hybrid:
@@ -454,6 +458,8 @@ class App:
 
     # ---- motion
     def on_camera(self, m):
+        if m is not None:
+            m = self.settle(m)
         h = self.hybrid
         h.camera(m) if h else self.on_motion('camera', m)
 
@@ -466,7 +472,8 @@ class App:
         if self.cfg['hybrid']['on']:
             from .trackers.hybrid import Hybrid
             from .trackers.reader import SteamVr
-            self.hybrid = Hybrid(self.cfg['hybrid'], self.cfg['tracking'], lambda m: self.on_motion('camera', m), self.metrics, lambda take: SteamVr(take, self.metrics), min(60, self.cfg['fps'])).start()
+            vr = self.simulation.world.vr if self.simulation else None
+            self.hybrid = Hybrid(self.cfg['hybrid'], self.cfg['tracking'], lambda m: self.on_motion('camera', m), self.metrics, lambda take: SteamVr(take, self.metrics, vr), min(60, self.cfg['fps'])).start()
 
     def on_motion(self, name, m, priority=10, camera=True):
         with self.cond:
@@ -543,7 +550,10 @@ class App:
                 body.extra['controls'] = osc.control(now)
             if self.server.wants('you'):
                 self.server.to_readers('you', body)
+        lining_up = self.hybrid and 'to_vr' not in body.extra and self.hybrid.around()
         for o in outs:
+            if lining_up and o.name == 'SteamVR':
+                continue  # trackers go into the headset's own space, once that is known
             try:
                 o.send(m if o.name == 'VMC' else body)
             except (OSError, KeyError) as e:
@@ -568,6 +578,17 @@ class App:
             after = self.cfg.change(d, who)
             self._apply(before, after)
             return {'config': after}
+
+    def swap(self, cfg):
+        """Run on other settings, as a simulation does."""
+        with self.lock:
+            before, self.cfg = self.cfg.data, cfg
+            self._apply(before, cfg.data)
+
+    def simulate(self, name, **how):
+        from .sim.run import Simulation
+        with self.lock:
+            return Simulation(self, name, **how).start()
 
     def undo(self):
         with self.lock:
@@ -661,7 +682,7 @@ class App:
                 'osc_input': self.osc.status() if self.osc else None, 'control': {**self.performer.status(), 'on': self.cfg['control']['on']},
                 'parts': {k: round(v, 2) for k, v in (self.last.live if self.last else {}).items()},
                 'avatar': {k: v for k, v in self.server.stage_info.items() if k not in ('shapes', 'measured')}, 'renderer': {'running': bool(self.renderer and self.renderer.running), 'connected': self.server.stage is not None, **{k: v for k, v in self.server.stage_stats.items() if k != 'type'}},
-                'outputs': self.hub.status() + [o.status() for o in self.outputs.values()],
+                'simulation': self.simulation.name if self.simulation else None, 'outputs': self.hub.status() + [o.status() for o in self.outputs.values()],
                 'cpu_percent_of_one_core': {k: round(v, 1) for k, v in cpu.items()}, 'memory_mb': {k: round(v / 1e6) for k, v in mem.items()}, 'computer': {'cores': os.cpu_count(), 'system': sys.platform},
                 **self.metrics.snapshot()}
 

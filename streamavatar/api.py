@@ -128,6 +128,10 @@ from . import presets  # noqa: E402
 from .motion import GROUPS  # noqa: E402
 from .moves import HELP  # noqa: E402
 from .performer import EMOTIONS, GESTURES, POSES  # noqa: E402
+from .sim.headset import ROLES  # noqa: E402
+from .sim.run import EVENTS  # noqa: E402
+from .sim.scenes import SCENES  # noqa: E402
+from .sim.webcam import GOOD  # noqa: E402
 
 
 def _new(app, name, *kinds):
@@ -166,10 +170,36 @@ def _prefer(app, d):
     return _trackers(app)
 
 
+def _simulate(app, d):
+    if WHO.by != 'you' and app.simulation is None and any(getattr(x, 'active', False) for x in app.hub.sinks if type(x).__name__ in ('Spout', 'RawStream')) and not d.get('while_streaming'):
+        raise ValueError('OBS may be showing the avatar right now, and viewers would see the pretend person. Ask the person first, then send "while_streaming": true.')
+    app.simulate(d['scene'], seconds=d.get('seconds'), camera=d.get('camera'), devices=d.get('devices'))
+    return _simulation(app)
+
+
+def _running(app):
+    if app.simulation is None:
+        raise ValueError('No simulation is running.')
+    return app.simulation
+
+
+def _happen(app, d):
+    _running(app).do(d['what'], d.get('who'), d.get('value', d.get('camera')))
+    return _simulation(app)
+
+
+def _simulation(app, d=None):
+    s = app.simulation
+    return {'running': bool(s), 'now': s.measure() if s else None, 'last': app.simulated}
+
+
 # ---- look
 op('status', 'read', 'Everything measured right now: cameras, tracking quality, outputs, speed, CPU and memory.')(lambda app, d: _status(app))
 op('diagnose', 'read', 'Problems found and what to do about each, in plain words. Some carry a setting_change that fixes them.')(lambda app, d: app.diagnose())
 op('trackers', 'read', 'Headset, controllers and body trackers from SteamVR: what each is worn on, whether it leads, and which source moves each body part. Also how well they are lined up with the camera.')(lambda app, d: _trackers(app))
+op('simulation', 'read', 'How the running simulation goes, and the full result of the last one: degrees off the true movement, jumps, delay, how well the spaces are lined up, and what the pretend VRChat, SteamVR and OBS received. Simulated results say nothing about real hardware.')(_simulation)
+op('scenes', 'read', 'The situations that can be simulated, what each does, and what the app has to manage in it.')(
+    lambda app, d: {'scenes': {k: {'what': v['doc'], 'seconds': v['seconds'], 'happens': v['timeline'], 'limits': v['expect']} for k, v in SCENES.items()}, 'things_that_can_happen': list(EVENTS), 'camera': GOOD, 'places_for_devices': list(ROLES)})
 op('events', 'read', 'The last things that happened: cameras dropping, people found or lost, errors.')(lambda app, d: {'events': list(app.metrics.events)})
 op('settings', 'read', 'All current settings. The pairing code is left out.')(lambda app, d: app.safe_settings())
 op('avatar', 'read', 'What is known about the loaded avatar: format, mouth shapes, expressions, and problems found with its lip sync.')(lambda app, d: app.avatar_report())
@@ -218,6 +248,12 @@ op('tracker', 'settings', 'Use or ignore one device, or say where it is worn. Wi
    part=('string', False, 'Where it is worn.', ('auto', 'hips', 'chest', 'leftFoot', 'rightFoot', 'leftKnee', 'rightKnee', 'leftElbow', 'rightElbow', 'leftHand', 'rightHand')), guess=('string', False, 'yes: it only works its place out, so a camera that sees the part comes first.', ('auto', 'yes', 'no')))(_tracker)
 op('prefer', 'settings', 'Say what moves a body part first. auto: a device that measures it, then a camera that sees it, then a guess.', {'part': 'legs', 'source': 'camera'}, part=('string', True, 'The body part.', ('torso', 'head', 'leftArm', 'rightArm', 'legs', 'leftFingers', 'rightFingers')),
    source=('string', True, 'What comes first.', ('auto', 'devices', 'camera')))(_prefer)
+op('simulate', 'settings', 'Run the whole app on a pretend person, webcam, headset, laptop, VRChat or OBS, with no hardware at all. Settings and sources go back when it ends, and nothing is sent to a real VRChat or SteamVR.', {'scene': 'quest', 'camera': {'light': 0.3}},
+   scene=('string', True, 'The situation. See "scenes".', tuple(SCENES)), seconds=('number', False, 'How long. 0 runs until "simulate_stop".'), camera=('object', False, 'Faults for the pretend camera, as listed in "scenes".'),
+   devices=('object', False, 'Other pretend devices: where each is worn, and vive for a real tracker or virtual desktop for a guessed one.'), while_streaming=('boolean', False, 'Go ahead although OBS is receiving the avatar.'))(_simulate)
+op('simulate_event', 'settings', 'Let something happen in the running simulation.', {'what': 'put_down', 'who': 'leftHand'}, what=('string', True, 'What happens.', EVENTS), who=('string', False, 'Where the device is worn, or sim:front or sim:side for a camera.'),
+   value=('string', False, 'For laptop: cable, good_wifi, poor_wifi, terrible_wifi, cut, plug_in, sleep or wake. For slip, drift, shake and battery: a number.'), camera=('object', False, 'For camera: its new faults.'))(_happen)
+op('simulate_stop', 'settings', 'End the simulation, put the settings back, and give its result.')(lambda app, d: {'last': _running(app).stop()})
 op('undo_settings', 'settings', 'Put back what a program\'s last settings change replaced.')(lambda app, d: _undo(app))
 op('recenter', 'settings', 'Take the next moment as standing in the middle, looking ahead, face at rest.')(lambda app, d: app.action({'do': 'recenter'}))
 op('fix_lips', 'settings', 'Match the avatar\'s mouth and eye shapes by itself and save that for this avatar. The avatar file is not changed.')(lambda app, d: app.fix_lips())

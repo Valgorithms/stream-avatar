@@ -68,6 +68,8 @@ input[type=number]{width:96px}.dev{border-top:1px solid var(--line);padding:4px 
 <label for="maxcpu">Most of the processor, percent. 0 is no limit</label><input type="number" id="maxcpu" min="0" max="100"><label for="maxgpu">Most of the graphics card, percent (NVIDIA). 0 is no limit</label><input type="number" id="maxgpu" min="0" max="100"><label for="maxdelay">Longest delay, milliseconds. 0 is no limit</label><input type="number" id="maxdelay" min="0" max="5000"></details>
 <section><h2>Headset and trackers</h2><label class="check"><input type="checkbox" id="hybrid">Use my headset, controllers and trackers from SteamVR</label><p id="vrstate"></p><div id="devices"></div><div id="parts"></div></section>
 <section><h2>Other computers</h2><label class="check"><input type="checkbox" id="link">Let my other computers join</label><div id="peers"></div></section>
+<details id="simbox"><summary>Try it without hardware</summary><p>A pretend person moves in front of a pretend webcam, headset, laptop or VRChat, so everything can be tried with nothing plugged in. Your settings come back when it ends.</p>
+<div class="row"><select id="scene" aria-label="Situation"></select><button class="main" id="simgo">Start</button></div><small id="sceneis"></small><p id="simsay" role="status"></p><table id="simnums"></table><small>These are pretend devices. Real ones can behave differently.</small></details>
 <p id="say" role="alert"></p>
 </div>
 </main>

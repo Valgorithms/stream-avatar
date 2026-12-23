@@ -45,6 +45,24 @@ POST /api/v1/trackers
 {}
 ```
 
+### `simulation`
+
+How the running simulation goes, and the full result of the last one: degrees off the true movement, jumps, delay, how well the spaces are lined up, and what the pretend VRChat, SteamVR and OBS received. Simulated results say nothing about real hardware.
+
+```json
+POST /api/v1/simulation
+{}
+```
+
+### `scenes`
+
+The situations that can be simulated, what each does, and what the app has to manage in it.
+
+```json
+POST /api/v1/scenes
+{}
+```
+
 ### `events`
 
 The last things that happened: cameras dropping, people found or lost, errors.
@@ -358,6 +376,48 @@ Say what moves a body part first. auto: a device that measures it, then a camera
 ```json
 POST /api/v1/prefer
 {"part": "legs", "source": "camera"}
+```
+
+### `simulate`
+
+Run the whole app on a pretend person, webcam, headset, laptop, VRChat or OBS, with no hardware at all. Settings and sources go back when it ends, and nothing is sent to a real VRChat or SteamVR.
+
+| Field | Type | Needed | Meaning |
+|---|---|---|---|
+| `scene` | string | yes | The situation. See "scenes". One of: `webcam`, `dark_room`, `blurry`, `stutter`, `desk`, `unplugged`, `two_webcams`, `quest`, `trackers`, `come_and_go`, `bad_tracker`, `steamvr_restarts`, `no_camera`, `vrchat`, `vrchat_desktop`, `steamvr_trackers`, `obs`, `laptop`, `laptop_bad_wifi`, `everything`. |
+| `seconds` | number | no | How long. 0 runs until "simulate_stop". |
+| `camera` | object | no | Faults for the pretend camera, as listed in "scenes". |
+| `devices` | object | no | Other pretend devices: where each is worn, and vive for a real tracker or virtual desktop for a guessed one. |
+| `while_streaming` | boolean | no | Go ahead although OBS is receiving the avatar. |
+
+```json
+POST /api/v1/simulate
+{"scene": "quest", "camera": {"light": 0.3}}
+```
+
+### `simulate_event`
+
+Let something happen in the running simulation.
+
+| Field | Type | Needed | Meaning |
+|---|---|---|---|
+| `what` | string | yes | What happens. One of: `camera`, `unplug`, `plug_in`, `steamvr_quits`, `steamvr_starts`, `laptop`, `join`, `leave`, `put_down`, `pick_up`, `sleep`, `wake`, `lose`, `find`, `slip`, `drift`, `no_drift`, `shake`, `battery`, `hands`, `controllers`. |
+| `who` | string | no | Where the device is worn, or sim:front or sim:side for a camera. |
+| `value` | string | no | For laptop: cable, good_wifi, poor_wifi, terrible_wifi, cut, plug_in, sleep or wake. For slip, drift, shake and battery: a number. |
+| `camera` | object | no | For camera: its new faults. |
+
+```json
+POST /api/v1/simulate_event
+{"what": "put_down", "who": "leftHand"}
+```
+
+### `simulate_stop`
+
+End the simulation, put the settings back, and give its result.
+
+```json
+POST /api/v1/simulate_stop
+{}
 ```
 
 ### `undo_settings`

@@ -37,7 +37,7 @@ function status(s) {
   $('speed').replaceChildren(...rows.map(r => { const tr = el('tr'); tr.append(el('td', r[0]), el('td', r[1])); return tr; }));
   const snd = s.sound; $('lips').textContent = snd.input === 'off' ? '' : snd.measured_delay_ms !== null ? `${snd.state}. Your picture runs ${snd.measured_delay_ms} ms behind the sound.` : snd.state;
   const p = Object.entries(s.control.playing).map(([k, v]) => `${k} ${v.name}`); $('playing').textContent = s.control.stopped ? 'Stopped. Tick the box again to allow it.' : p.length ? 'Playing: ' + p.join(', ') : 'Nothing playing';
-  trackers(s.trackers);
+  trackers(s.trackers); simulation(s.simulation);
   const list = s.other_computers.map(c => el('div', `${c.name}: ${c.role === 'worker' ? `lends its ${c.lends.kind ?? 'chip'} (${c.lends.name ?? '?'}), ${c.in_use ? `in use, ${c.whole_picture_ms} ms a picture there and back` : 'not used: ' + c.why_not}` : c.role === 'tracker' ? 'tracks its own camera' : 'shows the avatar'}. Network: usually ${c.network.usual_ms} ms, at times ${c.network.often_ms} ms${[c.network.here, c.network.there].includes('Wi-Fi') ? ', over Wi-Fi' : ''}`));
   if (cfg?.link.on) { const h = el('p'); h.append('On the other computer run ', el('code', `python -m streamavatar help --code ${cfg.link.code}`), '. The code is needed the first time only.'); list.push(h); }
   $('peers').replaceChildren(...list);
@@ -66,6 +66,21 @@ function trackers(t) {
     e.append(el('span', `${name}: ${p.from.map(f => t.devices.find(d => d.id === f)?.name ?? (f === 'guess' ? 'guessed' : f)).join(', ')}`), w); return e;
   }));
 }
+let scenes = null, simulating = null;
+async function simulation(name) {
+  if (name !== simulating) { if (simulating !== null || name) { cfg = await get('/api/config'); draw(); } simulating = name; }
+  $('simgo').textContent = name ? 'Stop' : 'Start'; $('scene').disabled = !!name; if (name) $('simbox').open = true;
+  if (!$('simbox').open) return;
+  if (!scenes) { const d = await post('/api/v1/scenes', {}, true); if (!d.ok) return; scenes = d.scenes; $('scene').append(...Object.keys(scenes).map(k => new Option(k.replaceAll('_', ' '), k))); }
+  if (name) $('scene').value = name; $('sceneis').textContent = scenes[$('scene').value].what;
+  const d = await post('/api/v1/simulation', {}, true), r = d.now ?? d.last; if (!r) return; const m = r.result;
+  $('simsay').textContent = d.now ? `Running, ${Math.round(r.seconds)}${r.of ? ` of ${r.of}` : ''} seconds.` : `Last: ${r.scene.replaceAll('_', ' ')}. ${r.passed === null ? `Ended after ${Math.round(r.seconds)} seconds, so it has no verdict.` : r.passed ? 'Everything was within its limits.' : 'Outside its limits: ' + r.checks.filter(c => !c.ok).map(c => `${c.what.split('.').slice(1).join(' ').replaceAll('_', ' ') || c.what} is ${JSON.stringify(c.is)}`).join(', ') + '.'}`;
+  const rows = m.degrees_off ? [...Object.entries(m.degrees_off).map(([k, v]) => [k[0].toUpperCase() + k.slice(1), `${v} degrees off`]), ['Jumps', m.jumps], ['Delay', `${m.delay_ms} ms`], ['Longest wait for a pose', `${m.longest_pause_ms} ms`]] : [];
+  for (const [k, n] of [['vrchat', 'VRChat'], ['steamvr', 'SteamVR']]) if (r[k]) rows.push([`${n} got`, r[k].parts ? `${r[k].parts} body parts, at most ${r[k].worst_part_cm} cm off` : r[k].heard ? 'walking and face' : 'nothing yet']);
+  $('simnums').replaceChildren(...rows.map(([a, b]) => { const tr = el('tr'); tr.append(el('td', a), el('td', b)); return tr; }));
+}
+$('scene').onchange = () => { $('sceneis').textContent = scenes[$('scene').value].what; };
+$('simgo').onclick = () => { $('simgo').disabled = true; post(simulating ? '/api/v1/simulate_stop' : '/api/v1/simulate', simulating ? {} : { scene: $('scene').value }).finally(() => { $('simgo').disabled = false; }); };
 const again = async d => { if (d.ok) { cfg = await get('/api/config'); shownTrackers = ''; } };
 const option = (list, v) => { const e = el('select'); for (const [k, t] of list) e.append(new Option(t, k)); e.value = v; return e; };
 function act(a = { on: 'chat', match: '', run: '', who: 'everyone', cooldown: 10, at_least: 0 }) {

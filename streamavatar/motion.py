@@ -3,6 +3,8 @@
 A Motion holds bone turns relative to a T-pose, grouped by body part, so parts from different
 sources can be mixed. Turns are quaternions x, y, z, w; +Y up; the avatar faces +Z; its left is +X.
 """
+from collections import namedtuple
+
 import numpy as np
 
 from . import quat as Q
@@ -99,11 +101,15 @@ def _num(x, lo, hi):
     return min(hi, max(lo, x)) if x == x else 0.0
 
 
+Held = namedtuple('Held', 'bones expr arkit look root')
+
+
 class Mixer:
     """Blends sources by body part. Higher priority wins a part; changes of hand are eased, never snapped."""
 
     def __init__(self, ease=0.25):
         self.ease, self.weight, self.t = ease, {}, None
+        self.held = {}  # the last of each part from each source, to ease away from once it is gone
 
     def mix(self, layers, t):
         """layers: [(name, priority, Motion or None)]. A part nobody drives eases to the relaxed pose."""
@@ -122,24 +128,32 @@ class Mixer:
                 w = self.weight.get(k, 0.0)
                 w += (want - w) * step
                 self.weight[k] = w = w if w > 0.002 else 0.0
-                if not m or w == 0.0:
+                if w == 0.0:
+                    self.held.pop(k, None)
+                    continue
+                if m:
+                    old = self.held.get(k)
+                    self.held[k] = Held({b: m.bones.get(b, old.bones.get(b) if old else None) for b in bones} if want < 0.5 else m.bones, m.expr, m.arkit, m.look, m.root)
+                h = self.held.get(k)
+                if h is None:
                     continue
                 for b in bones:
-                    q = m.bones.get(b)
+                    q = h.bones.get(b)
                     if q is not None:
                         out.bones[b] = Q.slerp(out.bones[b], q, w) if w < 0.998 else q
                 if g == 'face':
-                    for src, dst in ((m.expr, out.expr), (m.arkit, out.arkit)):
+                    for src, dst in ((h.expr, out.expr), (h.arkit, out.arkit)):
                         for n in set(src) | set(dst):
                             dst[n] = dst.get(n, 0.0) * (1 - w) + src.get(n, 0.0) * w
-                    if m.look is not None:
-                        out.look = (out.look if out.look is not None else np.zeros(2)) * (1 - w) + m.look * w
+                    if h.look is not None:
+                        out.look = (out.look if out.look is not None else np.zeros(2)) * (1 - w) + h.look * w
                 out.live[g] = max(out.live.get(g, 0.0), w)
-                if g == 'torso' and m.root is not None:
-                    out.root = (out.root if out.root is not None else np.zeros(3)) * (1 - w) + m.root * w
-                if m.joints is not None and g == 'torso' and w > 0.5:
+                if g == 'torso' and h.root is not None:
+                    out.root = (out.root if out.root is not None else np.zeros(3)) * (1 - w) + h.root * w
+                if m and m.joints is not None and g == 'torso' and w > 0.5:
                     out.joints, out.extra = m.joints, m.extra
         self.weight = {k: v for k, v in self.weight.items() if k[0] in live_names}
+        self.held = {k: v for k, v in self.held.items() if k[0] in live_names}
         return out
 
 

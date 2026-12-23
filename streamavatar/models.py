@@ -31,7 +31,7 @@ def home():
 
 
 def path(kind, name):
-    folder = os.path.join(root(), 'models', kind)
+    folder = os.path.join(os.environ.get('STREAMAVATAR_MODELS') or os.path.join(root(), 'models'), kind)
     f = os.path.join(folder, name)
     if not os.path.exists(f):
         fetch(kind, folder)

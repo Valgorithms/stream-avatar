@@ -53,6 +53,7 @@ Parts are torso, head, leftArm, rightArm, legs, leftFingers, rightFingers and fa
 | `link.py` | encrypted link: lending a processor, a remote camera, a remote screen |
 | `governor.py`, `presets.py`, `bench.py` | limits, presets, the benchmark |
 | `metrics.py`, `diagnose.py` | measurements, and problems with their fixes |
+| `sim/` | pretend person, webcam, SteamVR, laptop, VRChat and OBS, the scenes, and the score against the true movement |
 | `config.py`, `settingsdoc.py` | settings, checks, undo; their documentation |
 | `api.py`, `server.py`, `mcp.py` | the table of calls, the local web server, AI tools |
 | `browser.py`, `webroot/`, `web/stage.js` | starts the renderer; the pages; how the avatar is drawn |
@@ -68,6 +69,7 @@ One Edge or Chrome process shows one page, in a window or hidden. It loads the V
 - **An API call and AI tool**: one `op(...)` in `api.py`.
 - **A plugin**: a class with `start`, `stop` and `status` in `plugins/`, one line in `PLUGINS`, and a group in `config.DEFAULTS` with `on`. It hears `sound`, `say` and `line` on `app.bus`. `plugins/subtitles.py` is the example.
 - **Another chat site**: send its events to `chat.Director.event`, as `chat/twitch.py` does.
+- **A simulated situation**: one `scene(...)` in `sim/scenes.py`, with the limits it has to keep. GitHub then plays it on every change.
 - **An output**: a class with `send(motion)`, `status` and `stop` in `outputs/`.
 
 ## Who may do what

@@ -46,6 +46,7 @@ class Device:
         self.side, self.role, self.raw, self.seen, self.fine = None, None, raw, now, -1e9
         self.hist, self.w, self.state, self.lead, self.last = deque(maxlen=720), 0.0, 'new', False, None
         self.off_p, self.off_q, self.learned, self.still, self.odd, self.odd_since, self.next_look = np.zeros(3), None, 0, False, None, None, 0.0
+        self.away_since, self.away_at = None, 0.0  # a headset far from the head that the camera sees
         self.level, self.curls, self.curls_at, self.finger_w, self.votes = 0, None, -1e9, 0.0, {}
 
     def take(self, r, now):
@@ -106,8 +107,10 @@ class Hybrid:
         self.bones, self.hips, self.t, self.next, self.active, self.up, self.start_xz = None, None, None, {}, False, None, None
         self.joined = -1e9
         self.camtrack, self._stop, self.yaw = {}, False, None
+        self.elbows = {'left': 0.0, 'right': 0.0}  # how far the camera's word on each elbow counts
+        self.sizes = {s + p: {'now': 1.0, 'off': 0.0, 'start': np.zeros(3), 'seen': -1e9, 'long': deque(maxlen=300), 'spans': deque(maxlen=60)} for s in ('left', 'right') for p in ('Arm', 'Leg')}
         self.limbs, self.heights, self.lift = {s + p: B.Limb() for s in ('left', 'right') for p in ('Arm', 'Leg')}, {}, 0.0
-        self.tall = False
+        self.tall, self.eased = False, None
         self.set(cfg, tracking)
         self.reader = reader(self.take) if reader else None
 
@@ -140,6 +143,11 @@ class Hybrid:
                     d = self.devices[r.id] = Device(r, now)
                     self.metrics.event('info', f'{self._called(d)} joined.')
                 d.take(r, now)
+
+    def around(self):
+        """Whether any device is there right now."""
+        now = self.clock()
+        return any(now - d.seen < 2 for d in list(self.devices.values()))
 
     def _called(self, d):
         return f'{d.name or d.kind} ({d.id})'
@@ -185,9 +193,11 @@ class Hybrid:
                     dyaw = wrap(yaw_of(W['head']) - yaw_of(Q.mul(x[1], d.off_q)))
         if pairs and now >= self.next.get('pair', 0):
             self.next['pair'] = now + 0.12
-            A.add(pairs, dyaw)
+            off = {d.role for d in self.devices.values() if d.away_since}  # a headset in a hand says nothing about where the head is
+            A.add({r: v for r, v in pairs.items() if r not in off}, None if 'head' in off else dyaw)
         if A.good and A.now and pairs:
             self._fit_devices(m, W, pairs, late, now)
+        self._limbs(W, how, conf, late)
         self._proportions(m, how)
 
     def _fit_devices(self, m, W, pairs, late, now):
@@ -195,6 +205,10 @@ class Hybrid:
         A, off = self.align, {}
         for r, (seen, there, _) in pairs.items():
             off[r] = float(np.linalg.norm((A.room(there) - seen) * (1, 0.6, 1)))
+        for limb, x in self.sizes.items():  # does the camera put the hand where its device is? If not, its elbow is wrong too
+            r = limb[:-3] + ('Hand' if limb.endswith('Arm') else 'Foot')
+            if r in off:
+                x['off'] += 0.25 * (off[r] - x['off'])
         for d in self.devices.values():
             if d.role not in off:
                 continue
@@ -205,6 +219,9 @@ class Hybrid:
                 d.odd_since = d.odd_since or now
             elif d.odd < 0.6 * most:
                 d.odd_since = None
+            if d.kind == 'headset':
+                others = [v for r, v in off.items() if r != d.role]
+                self._head_left(d, 0.0 if others and min(others) > 0.35 else off[d.role], now)  # all of them at once: the space moved
             if d.kind == 'headset' or d.state == 'disagrees':
                 continue
             x, part = d.at(late), PART[d.role]
@@ -224,6 +241,15 @@ class Hybrid:
             elif d.kind != 'controller' or Q.angle(Q.mul(Q.conj(_nominal(d.kind, d.side)[1]), t)) < 1.0:
                 d.off_q = Q.slerp(d.off_q, t, max(0.012, 1 / (d.learned + 1)))
             d.learned += 1
+
+    def _head_left(self, d, off, now):
+        """A camera is never half a metre wrong about where a head is, unless the spaces don't match. So a headset that leaves
+        the head it was on has been taken off, long before it lies still."""
+        if off < 0.2 or now - d.away_at > 1:
+            d.away_since = None
+        elif off > 0.4 and d.away_since is None:
+            d.away_since = now
+        d.away_at = now
 
     def _stood(self, name, y, now):
         """How high (or for feet, how low) something is while you stand up: its best tenth over the last minute of that."""
@@ -247,12 +273,49 @@ class Hybrid:
                 for i in range(len(h)):
                     h[i] += 0.01 * (want - y)
 
+    def _limbs(self, W, how, conf, late):
+        """Devices say where a hand is, and the camera which way both halves of the arm point. Together that tells how long
+        the arm is and where on the body it starts. Near a straight arm a few millimetres decide about the elbow, so the
+        length is kept up to date all the time."""
+        for limb, x in self.sizes.items():
+            part, S = 'legs' if limb.endswith('Leg') else limb, x['spans']
+            if how.get(part) != 'seen' or conf.get(part, 0.5) < 0.5 or x['off'] > 0.16 or not S or not S[0][0] <= late <= S[-1][0]:
+                continue
+            _, start, q, end = min(S, key=lambda e: abs(e[0] - late))
+            (a, b), (up, low) = B.parts(self.body, limb), B.halves(W, limb)
+            arm = up * a + low * b
+            open_ = float(arm @ arm) / (a + b) ** 2  # a folded arm says little about its length
+            size = float(np.clip(Q.norm(end - start - Q.rot(q, x['start'])) / max(0.02, Q.norm(arm)), 0.75, 1.25))
+            off = Q.rot(Q.conj(q), end - arm * x['now'] - start)
+            x['start'] = x['start'] + 0.02 * (off * min(1.0, 0.1 / max(1e-6, Q.norm(off))) - x['start'])
+            if open_ > 0.6:
+                x['long'].append(size)
+            if open_ > 0.3:
+                x['now'] += 0.3 * open_ * (size - x['now'])
+                x['seen'] = self.clock()
+
+    def _limb(self, limb, now, dt, at, q, end):
+        """(where an arm or leg starts, how long it is) right now. end: where a device says it ends, or None."""
+        x, usual = self.sizes[limb], self.body.leg if limb.endswith('Leg') else self.body.arm
+        if end is not None:
+            x['spans'].append((now, at, q, end))
+        elif x['spans'] and now - x['spans'][-1][0] > 1:
+            x['spans'].clear()
+        if now - x['seen'] > 0.5:
+            x['now'] += (usual - x['now']) * (1 - np.exp(-dt / 1.0))
+        x['now'] = float(np.clip(x['now'], usual - 0.12, usual + 0.12))
+        return at + Q.rot(q, x['start']), x['now']
+
     def _proportions(self, m, how):
         """Arm and leg lengths, as the camera sees them over time."""
         j, b = m.joints, self.body
         k = self.align.scale
+        for name in ('arm', 'leg'):
+            long = [v for s in ('left', 'right') for v in self.sizes[s + name.title()]['long']]
+            if len(long) >= 40:
+                setattr(b, name, getattr(b, name) + 0.02 * (float(np.median(long)) - getattr(b, name)))
         for name, parts, joints, default in (('arm', ('leftArm', 'rightArm'), ('Shoulder', 'Elbow', 'Wrist'), 0.305), ('leg', ('legs',), ('Hip', 'Knee', 'Ankle'), 0.47)):
-            if all(how.get(p) == 'seen' for p in parts):
+            if all(how.get(p) == 'seen' for p in parts) and sum(len(self.sizes[s + name.title()]['long']) for s in ('left', 'right')) < 40:
                 L = np.mean([np.linalg.norm(j[s + joints[0]] - j[s + joints[1]]) + np.linalg.norm(j[s + joints[1]] - j[s + joints[2]]) for s in ('left', 'right')]) * k / (default * b.height)
                 setattr(b, name, getattr(b, name) + 0.003 * (float(np.clip(L, 0.85, 1.15)) - getattr(b, name)))
 
@@ -345,6 +408,8 @@ class Hybrid:
             return False, 'taken off' if d.kind == 'headset' else 'asleep'
         if not self.align.good and self.cam is not None and now - self.cam_at < 0.4 and now - self.joined < 8:
             return False, 'lining up'  # the camera has you, so there is time to find out where things are
+        if d.away_since and now - d.away_since > 0.35 and now - d.away_at < 1 and self.sees.get('head'):
+            return False, 'taken off'
         d.rest_check(now)
         if d.still and (d.kind != 'tracker' or d.odd is not None and d.odd > 0.3):
             return False, 'put down'
@@ -475,7 +540,8 @@ class Hybrid:
         calm = {b: relaxed(b) for g in GROUPS.values() for b in g}
         calm['hips'] = B.turn_y(self.yaw)
         kc = self.cam_w if cam is not None else 0.0
-        bones = {b: (Q.slerp(q, cam.bones.get(b, q), kc) if 0 < kc < 1 else cam.bones.get(b, q) if kc else q) for b, q in calm.items()}
+        seen_bones = self._smooth(cam.bones, dt) if cam is not None else {}
+        bones = {b: (Q.slerp(q, seen_bones.get(b, q), kc) if 0 < kc < 1 else seen_bones.get(b, q) if kc else q) for b, q in calm.items()}
         k = self.align.scale
         stand = body.standing()
         cam_hips = cam.joints['hips'] * k if cam is not None and cam.joints is not None else np.array([0.0, stand, 0.0])
@@ -526,9 +592,12 @@ class Hybrid:
                     elbow = elbow + (pe - elbow) * we
                     if not wa:
                         wrist = elbow + Q.rot(W[s + 'LowerArm'], body.link(s + 'Hand'))
-                elif not self.sees.get(s + 'Arm'):  # nobody sees the elbow: it hangs down, out and a little back
-                    elbow = (at[s + 'UpperArm'] + wrist) / 2 + Q.rot(W['chest'], (B.SIDE[s] * 0.12, -0.25, -0.1))
-                B.reach(body, self.limbs[s + 'Arm'], bones, s, W, at, wrist, elbow, 0.15 if self.sees.get(s + 'Arm') else 0.03, qa if wa else None, max(wa, we), dt)
+                else:  # where nobody sees the elbow, it goes where elbows usually are
+                    sure_ = float(np.clip((0.24 - self.sizes[s + 'Arm']['off']) / 0.12, 0, 1)) if self.sees.get(s + 'Arm') else 0.0
+                    self.elbows[s] += (sure_ - self.elbows[s]) * (1 - np.exp(-dt / 0.15))
+                    elbow = elbow * self.elbows[s] + ((at[s + 'UpperArm'] + wrist) / 2 + 0.25 * Q.rot(W['chest'], B.elbow_side(s, Q.rot(Q.conj(W['chest']), wrist - at[s + 'UpperArm']) / (0.305 * body.height)))) * (1 - self.elbows[s])
+                start, size = self._limb(s + 'Arm', now, dt, at[s + 'UpperArm'], W['chest'], wrist if wa > 0.9 else None)
+                B.reach(body, self.limbs[s + 'Arm'], size, bones, s, W, start, wrist, elbow, 0.03 + 0.12 * self.elbows[s], qa if wa else None, max(wa, we), dt)
 
         # Legs
         lead = max(T['leftFoot'][0], T['rightFoot'][0], T['leftKnee'][0], T['rightKnee'][0])
@@ -552,7 +621,8 @@ class Hybrid:
                         ankle = knee + Q.rot(W[s + 'LowerLeg'], body.link(s + 'Foot'))
                 elif not seen:
                     knee = (at[s + 'UpperLeg'] + ankle) / 2 + Q.rot(W['hips'], (0, 0, 0.4))
-                B.stand(body, self.limbs[s + 'Leg'], bones, s, W, at, ankle, knee, qf if wf else None, max(wf, wk), dt)
+                start, size = self._limb(s + 'Leg', now, dt, at[s + 'UpperLeg'], W['hips'], ankle if wf > 0.9 else None)
+                B.stand(body, self.limbs[s + 'Leg'], size, bones, s, W, start, ankle, knee, qf if wf else None, max(wf, wk), dt)
 
         m = Motion(now)
         m.bones, self.hips = bones, hips
@@ -578,6 +648,19 @@ class Hybrid:
         m.extra['covered'] = {JOINT[d.role] for d in self.devices.values() if d.role and now - d.seen < 2}
         m.extra['to_vr'] = self.align.raw
         return m
+
+    def _smooth(self, bones, dt):
+        """The camera's newest pose, eased in over about one of its pictures. Devices are much quicker, and next to them its steps would show."""
+        names = tuple(bones)
+        new = np.array([bones[b] for b in names])
+        if self.eased is None or self.eased[0] != names:
+            self.eased = names, new
+        old = self.eased[1]
+        new = np.where((new * old).sum(1, keepdims=True) < 0, -new, new)
+        now = old + (new - old) * (1 - np.exp(-dt / 0.025))
+        now /= np.linalg.norm(now, axis=1, keepdims=True)
+        self.eased = names, now
+        return dict(zip(names, now))
 
     def _root(self, m, hips, stand, sure, kc, cam):
         """Moving about, in hip heights from where you started."""

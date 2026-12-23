@@ -6,7 +6,7 @@ What comes first, and why. Ideas here are plans, not promises.
 
 A VRM avatar in OBS from any one video, with body, hands, face and lips. One drawing for every output, no window needed, off switches, own choice of settings, limits.
 
-**Still open in the core**, because it needs real devices: Spout2 on Windows, tracking on graphics cards after the latest fix, a real headset and trackers, a real webcam and voice, and a VRChat avatar brought over from its Unity project.
+**Still open in the core**, because only [simulation](SIMULATION.md#only-simulated-so-far) has checked it so far: Spout2 into OBS on a real desk, tracking on graphics cards after the latest fix, a real headset and trackers, a real webcam and voice, and a VRChat avatar brought over from its Unity project.
 
 ## Next
 

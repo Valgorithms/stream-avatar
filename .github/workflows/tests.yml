@@ -25,5 +25,31 @@ jobs:
         with:
           node-version: 24
       - run: python -m pip install -r requirements-dev.txt
+      - if: runner.os == 'Windows'
+        uses: ./.github/actions/software-opengl
       - run: python -m streamavatar bench --quick
       - run: python -m pytest -q --tb=short -W ignore --durations=8
+
+  # The whole app on pretend hardware, measured against the true movement. See docs/SIMULATION.md.
+  simulate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        scenes:
+          - webcam dark_room blurry stutter desk unplugged two_webcams
+          - quest trackers come_and_go bad_tracker steamvr_restarts no_camera
+          - vrchat vrchat_desktop steamvr_trackers obs laptop laptop_bad_wifi everything
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install -r requirements.txt
+      - if: runner.os == 'Windows'
+        uses: ./.github/actions/software-opengl
+      - run: python -m streamavatar simulate ${{ matrix.scenes }}

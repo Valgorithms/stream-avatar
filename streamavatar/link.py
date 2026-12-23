@@ -286,8 +286,10 @@ class LinkServer:
         self.app, self.code, self.port, self.peers, self._stop, self.fails = app, code, port, [], False, {}
         self.joining, self.lock, self.known = [], threading.Lock(), []  # known: everybody who joined, for hiding their names in reports
         self.sock = socket.create_server((host, port), backlog=8)
+        self.port = self.sock.getsockname()[1]
         threading.Thread(target=self._accept, name='link', daemon=True).start()
-        threading.Thread(target=self._beacon, name='link beacon', daemon=True).start()
+        if host != '127.0.0.1':
+            threading.Thread(target=self._beacon, name='link beacon', daemon=True).start()
 
     def _accept(self):
         while not self._stop:

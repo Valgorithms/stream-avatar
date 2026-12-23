@@ -1,0 +1,16 @@
+name: Software OpenGL
+description: GitHub's Windows computers have no graphics card. This puts Mesa's software driver, from MSYS2, beside Python, so Spout2 can send and receive for real.
+runs:
+  using: composite
+  steps:
+    - shell: C:\msys64\usr\bin\bash.exe --login -eo pipefail '{0}'
+      env:
+        MSYSTEM: UCRT64
+        CHERE_INVOKING: '1'
+      run: |
+        pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-mesa mingw-w64-ucrt-x86_64-ntldd
+        to=$(cygpath -u "$pythonLocation")
+        cp /ucrt64/bin/opengl32.dll "$to"
+        ntldd -R /ucrt64/bin/opengl32.dll /ucrt64/bin/libgallium_wgl.dll | tr '\\' '/' | grep -io 'c:/msys64/ucrt64/bin/[^ ]*' | sort -u | while read f; do cp "$(cygpath -u "$f")" "$to"; done
+        echo GALLIUM_DRIVER=llvmpipe >> "$(cygpath -u "$GITHUB_ENV")"
+        echo STREAMAVATAR_SPOUT_MUST_RUN=1 >> "$(cygpath -u "$GITHUB_ENV")"

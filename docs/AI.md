@@ -37,6 +37,10 @@ print(urllib.request.urlopen(r).read())
 
 A language model is too slow to send joints, so it sends commands and the app plays them smoothly. A faster program can send bones with `raw_pose`, up to 60 times a second.
 
+## Run it with no hardware
+
+With the `settings` key, an AI can play the whole app on a pretend person: `scenes` lists the situations, `simulate` starts one, `simulate_event` makes something happen, such as a controller being put down, and `simulation` gives the measured result. Settings go back when it ends. While OBS is receiving the avatar, `simulate` refuses until the AI has asked you. [SIMULATION.md](SIMULATION.md) has the details, and the list of what only simulation has checked.
+
 ## Measurements
 
 `GET /metrics` gives Prometheus text: time for each stage, rates and totals. `save_report` writes a file you can share. It leaves out pictures, sound, addresses, folder names and codes.

@@ -38,6 +38,8 @@ def findings(s, cfg, metrics=None):
             add('info', f"The chip on {c['name']} is not used right now: {c['why_not']}.", 'Nothing is needed. This computer tracks by itself and tries again.')
         if c.get('on_battery') and (c.get('battery_percent') or 0) < 40:
             add('warning', f"{c['name']} runs on its battery, at {c['battery_percent']}%.", 'Plug it in.')
+    if s.get('simulation'):
+        add('info', f"A simulation is running ({s['simulation'].replace('_', ' ')}). The avatar follows a pretend person.", 'Your own cameras and settings come back when it ends.')
     vr = s.get('trackers') or {}
     ds = vr.get('devices', [])
     for d in ds:

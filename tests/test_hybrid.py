@@ -96,7 +96,7 @@ def test_standing_still_is_not_put_down():
     room = Room()
     p = Play(room)
     p.go(3).go(6, QUEST)
-    room.still = True
+    room.person.still = True
     p.go(6, QUEST)
     assert all(d['state'] == 'leading' for d in p.h.status()['devices'])
 
@@ -143,7 +143,7 @@ def test_one_bad_source_is_left_out_and_pulls_nobody_along():
 def test_finds_out_where_nameless_trackers_are_worn(camera):
     p = Play(Room())
     nameless = {r: {'nameless': True} for r in ('hips', 'leftFoot', 'rightFoot')}
-    p.room.still = not camera  # without a camera you have to stand up straight for a moment
+    p.room.person.still = not camera  # without a camera you have to stand up straight for a moment
     p.go(3, camera=camera).go(8, FULL, camera=camera, more=nameless)
     worn = {d['id']: d['part'] for d in p.h.status()['devices']}
     assert worn['tracker-hips'] == 'hips' and worn['tracker-leftFoot'] == 'leftFoot' and worn['tracker-rightFoot'] == 'rightFoot'
@@ -151,15 +151,15 @@ def test_finds_out_where_nameless_trackers_are_worn(camera):
 
 def test_works_with_no_camera_at_all():
     p = Play(Room())
-    p.room.still = True
+    p.room.person.still = True
     p.go(2, FULL, camera=False)
-    p.room.still = False
+    p.room.person.still = False
     p.go(6, FULL, camera=False)
     e = p.error()
     # Turns against where you looked at the start, since no camera says where the front is.
     m = p.sent[-1][1]
     assert m.live['torso'] == m.live['legs'] == 1 and m.joints and p.jump(p.t - 5.5)[0] < 14 and e['rightLowerLeg'] < 90
-    assert abs(m.joints['leftAnkle'][1] - p.room.truth(p.t)[2]['leftAnkle'][1]) < 0.08
+    assert abs(m.joints['leftAnkle'][1] - p.room.person.at(p.t).joints['leftAnkle'][1]) < 0.08
 
 
 def test_a_moved_headset_space_is_followed_without_a_jump():
@@ -178,7 +178,7 @@ def test_sitting_for_a_while_teaches_nothing_wrong():
     p = Play(room)
     p.go(3).go(8, FULL)
     before = p.h.devices['tracker-hips'].off_p.copy()
-    room.squat = 0.75  # hips 23 cm lower, as on a high chair
+    room.person.squat = 0.75  # hips 23 cm lower, as on a high chair
     p.go(12, FULL)
     assert np.linalg.norm(p.h.devices['tracker-hips'].off_p - before) < 0.06 and p.error()['hips'] < 4
     room.blind = {'legs'}
@@ -218,7 +218,7 @@ def test_no_second_tracker_where_a_real_one_is(monkeypatch):
     on = {x[1]: x for x in out if x[0] == '/VMT/Raw/Driver'}
     assert [on[i][2] for i in (1, 2, 3)] == [0, 0, 0] and on[4][2] == 7 and steamvr.HEAD not in on and on[steamvr.LEFT][2] == 0
     # The knee we make is where the real knee is in SteamVR's own space.
-    knee, _ = p.room.raw(p.room.truth(p.t)[2]['leftKnee'], Q.ID)
+    knee, _ = p.room.raw(p.room.person.at(p.t).joints['leftKnee'], Q.ID)
     assert np.linalg.norm(np.array(on[5][4:7]) - knee) < 0.12
 
 
@@ -361,7 +361,7 @@ def test_in_the_whole_app(monkeypatch, tmp_path, clip, until):
     class Vr:
         state = 'connected'
 
-        def __init__(self, take, metrics):
+        def __init__(self, take, metrics, vr=None):
             import threading
             self.on = True
             self.t0 = time.monotonic()

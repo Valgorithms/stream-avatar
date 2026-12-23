@@ -2,7 +2,7 @@
 
 Real devices lead the body parts they measure. Cameras fill in the rest. Both can join and leave while the app runs, and neither needs a calibration button.
 
-**Tested with pretend devices only so far.** [What to try on a real headset](#what-to-try-first) is below.
+**Tested with pretend devices only so far.** [SIMULATION.md](SIMULATION.md#only-simulated-so-far) says what to try first on a real headset, and how to watch all of this without one.
 
 ## Turn it on
 
@@ -43,7 +43,7 @@ It learns all the time, also from devices that lead nothing at the moment:
 
 - **Turn and place** of the headset's space against the camera's, from every body part that both see
 - **How late the camera is**, from the same movement in both
-- **Your size**: how tall the camera thinks you are against the headset, and the length of your arms and legs
+- **Your size**: how tall the camera thinks you are against the headset, the length of each arm and leg, and where your shoulders and hips are
 - **How each tracker sits on you**, from the camera, and from your feet standing on the floor
 
 Corrections move in slowly. A source that is far off from the others is left out of the sums and shown as "disagrees". It takes at least three sources to tell who is wrong.
@@ -62,29 +62,17 @@ Virtual Desktop can send guessed legs to SteamVR too. While it does, the app kee
 - **Fingers from controllers** are mostly guessed from the buttons, so a camera that sees your fingers comes first. Tracked hands count as measured.
 - **Without a camera**, elbows and the way you face the audience are guesses.
 
-## What to try first
-
-Each of these needs a real headset. `save_report` afterwards shows what the app saw, without serial numbers.
-
-1. **Devices:** do the headset, controllers and hands show up by name, over each program you use?
-2. **Guessed legs:** with body tracking on in Virtual Desktop, are the leg trackers marked "only a guess", and the waist and elbows not?
-3. **Lined up:** how long does it take, and how many centimetres does it say?
-4. **Coming and going:** put a controller down, take the headset off, switch from controllers to hands, and back.
-5. **Fingers** with tracked hands.
-6. **Reset view** on the headset in the middle of it.
-7. **In VRChat:** one tracker for each body part, in the right place.
-
 ## Measured
 
-On a pretend person whose real movement is known, with a camera that is 90 ms late, wanders by about 1 cm (5 cm in depth), and takes them for 6% shorter. Middle error in degrees for each bone's turn in the room, over four runs with different noise:
+Middle error in degrees for each bone's turn, on a pretend person whose movement is known. The pretend camera's results are 90 ms late, wander by about 1 cm (5 cm in depth), and take the person for 6% shorter. Four runs with different noise:
 
 | | Camera only | + headset and controllers | + hip and foot trackers |
 |---|---|---|---|
 | Head | 6 to 7 | under 1 | under 1 |
 | Hands | 9 to 12 | 3 to 4 | 2 to 3 |
 | Hips | 2 to 3 | 2 to 3 | 1 |
-| Upper arms | 7 to 8 | 7 to 11 | 7 to 10 |
-| Thighs | 4 to 5 | 4 | 6 to 8 |
-| Feet | 6 to 7 | 6 | 2 to 4 |
+| Upper arms | 7 to 8 | 8 to 12 | 7 to 9 |
+| Thighs | 4 to 5 | 4 | 5 to 8 |
+| Feet | 6 to 7 | 5 to 6 | 2 to 4 |
 
-Upper arms and thighs don't gain, because nothing measures the elbows and knees there. A real camera errs more than this pretend one (about 8 degrees for limbs, [PERFORMANCE.md](PERFORMANCE.md#poor-cameras)). It costs about 2 ms of processor time for each pose, 60 times a second at most.
+Upper arms and thighs don't gain, because nothing measures the elbows and knees there. With the whole app and real tracking of a pretend webcam, arms point about 8 degrees off and the head 2: see [SIMULATION.md](SIMULATION.md#results). It costs about 2 ms of processor time for each pose, 60 times a second at most.
