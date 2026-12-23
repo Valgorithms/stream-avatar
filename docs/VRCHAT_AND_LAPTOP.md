@@ -7,7 +7,7 @@ The desktop has the webcam and runs VRChat, or a world of your own. The laptop o
           VRChat <- pose <- points <----
 ```
 
-Tried once on two real computers without VRChat: [the numbers](PERFORMANCE.md#two-computers). Not yet tried with VRChat running. [What to measure](#what-to-measure-first) is below.
+Tried on two real computers without VRChat: [the numbers](PERFORMANCE.md#two-computers). Not yet tried with VRChat running. [What to measure](#what-to-measure-first) is below.
 
 ## Set it up once
 
@@ -33,7 +33,7 @@ With a headset on, also tick **Use my headset, controllers and trackers from Ste
 
 ## Cable or Wi-Fi
 
-Use a cable for both if you can. If the connection is slow, the control page says so, how slow, and which of the two is on Wi-Fi. Over Wi-Fi, use 5 or 6 GHz and stay close to the router. A download on the same Wi-Fi is the usual cause of short stops.
+Use a cable for both if you can. If the connection is slow, the control page says so, how slow, and which of the two is on Wi-Fi. Over Wi-Fi, use 6 GHz if your router has it. 5 GHz was too slow in our test, and laptops tend to slip back to it: [how to check](START_HERE.md#extra-let-a-laptop-help). A download on the same Wi-Fi is the usual cause of short stops.
 
 Both computers mark this connection as live video, so a router with WMM can pass it on before other traffic. That is done for this connection only, needs no administrator, and ends with the program. It helps only while something else uses the same Wi-Fi. Turn it off with `link.priority`.
 

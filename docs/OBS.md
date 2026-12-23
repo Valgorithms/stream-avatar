@@ -1,5 +1,7 @@
 # OBS
 
+For the first time, follow [Start here](START_HERE.md). This page has the details.
+
 ## Spout2 (best)
 
 Spout2 passes the picture between programs on the graphics card, with transparency. It needs Windows, and Stream Avatar and OBS must run on the same graphics card.
@@ -7,7 +9,7 @@ Spout2 passes the picture between programs on the graphics card, with transparen
 1. Install the free [Spout2 source plugin for OBS](https://github.com/Off-World-Live/obs-spout2-plugin).
 2. Start Stream Avatar.
 3. In OBS, add **Spout2 Capture** and pick **Stream Avatar**.
-4. If the edges look dark, change the source's composite mode to **Default** or **Premultiplied Alpha**, whichever looks right.
+4. Set **Composite mode** to **Default**. If the edges look dark, try **Premultiplied Alpha**. **Opaque** gives a black box.
 
 On a laptop with two graphics chips, set both programs to the fast one in Windows: Settings, System, Display, Graphics.
 

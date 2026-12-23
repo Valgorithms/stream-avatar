@@ -10,6 +10,7 @@ from collections import deque
 
 from aiohttp import WSMsgType, web
 
+from . import guide
 from .api import call
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'webroot')
@@ -70,6 +71,8 @@ class Server:
         R.add_get('/deck/do', self._deck_do)
         R.add_get('/ws/deck', self._deck)
         R.add_get('/subtitles', self._page('subtitles.html'))
+        R.add_get('/guide', self._guide)
+        R.add_get('/guide/{name}', self._guide)
         R.add_get('/ws/view', self._view)
         R.add_get('/ws/pose', self._pose)
         runner = web.AppRunner(a, access_log=None)
@@ -123,6 +126,12 @@ class Server:
             kind = 'text/javascript' if name.endswith('.js') else 'text/html'
             return web.Response(text=t, content_type=kind, charset='utf-8')
         return h
+
+    async def _guide(self, req):
+        t = guide.page(req.match_info.get('name', ''))
+        if t is None:
+            raise web.HTTPNotFound(text='There is no guide of that name.')
+        return web.Response(text=t, content_type='text/html', charset='utf-8')
 
     def _get(self, fn):
         async def h(req):

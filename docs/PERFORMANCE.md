@@ -25,21 +25,19 @@ The app picked the NPU by itself. Moving the tracking from chip to chip while it
 
 ### Two computers
 
-The desktop below with the webcam's part, the laptop above lending its NPU. Desktop on a cable, laptop on 6 GHz Wi-Fi, no VRChat, on an earlier version.
+The desktop below plays the test video, the laptop above lends its NPU. Desktop on a cable, laptop on Wi-Fi, VRChat closed, 24 pictures a second. One short run each, so take them as rough.
 
-| | Picture to pose | Processor of the desktop, share of one core | Its graphics card |
-|---|---|---|---|
-| Laptop joined, but turned down most of the time | 10.3 ms | 35% | 17% |
-| Desktop alone | 10.7 ms | 39% | 13% |
+| | Done on the laptop | A whole picture there and back (24 ms allowed) | Picture to pose | Desktop's processor, share of one core | Its graphics card |
+|---|---|---|---|---|---|
+| **Laptop on 6 GHz** | **99%** | 20 ms | 24 ms | 22% | 3% |
+| Laptop on 5 GHz | 0%, turned down | 33 ms | 12 ms | 40% | |
+| Desktop alone | | | 11 ms | 42% | 14% |
 
-A picture there and back took 30 ms in the trial, and 24 ms were allowed. Three likely reasons: trial pictures nine times as large as real ones, three pictures waiting for each other at the chip, and Wi-Fi that stood still for 0.1 seconds every 10 seconds. On a pretend network of that kind, with stand-ins for the chip:
+So a lent NPU takes work off the desktop, and costs about 13 ms of delay. A desktop with a large, idle graphics card is quicker alone. Lend the NPU when a game needs that card.
 
-| | Done on the laptop | A whole picture there and back |
-|---|---|---|
-| Before | 0% | 25 ms, 24 allowed |
-| Now | 97% | 20 to 22 ms |
-
-This has not been measured again on the two real computers. A desktop with a large, idle graphics card is as quick alone; a lent NPU is for when a game needs that card.
+- On 6 GHz, one answer spent 3.6 ms on the network, and one in twenty more than 4.8 ms. On 5 GHz the network usually took 8.8 ms.
+- `link.priority` made no clear difference on this network. Windows accepted the mark on both computers.
+- An earlier version was turned down on 6 GHz too, at 30 ms. It tried the laptop with pictures nine times as large as real ones.
 
 ### A desktop with a large graphics card
 

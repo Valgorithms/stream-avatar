@@ -140,6 +140,26 @@ class Clock:
         return theirs - self.offset
 
 
+def ways_out():
+    """(own address, address that reaches everybody there) for each network this computer is on. Left to itself, Windows
+    sends a call to everybody through one adapter only, which may be a VPN's."""
+    import ipaddress
+
+    import psutil
+    out = [('', '255.255.255.255')]
+    try:
+        up = {n for n, s in psutil.net_if_stats().items() if s.isup}
+        for name, addresses in psutil.net_if_addrs().items():
+            for a in addresses:
+                if name in up and a.family == socket.AF_INET and a.netmask and not a.address.startswith(('127.', '169.254.')):
+                    n = ipaddress.ip_network(f'{a.address}/{a.netmask}', strict=False)
+                    if n.prefixlen < 31:
+                        out.append((a.address, str(n.broadcast_address)))
+    except (OSError, ValueError, psutil.Error):
+        pass
+    return out
+
+
 def line(sock):
     """How this end of a connection reaches the network: {'kind': 'Wi-Fi', 'cable' or 'same computer', 'mbit'}."""
     import psutil
@@ -368,14 +388,16 @@ class LinkServer:
             threading.Thread(target=self._serve, args=(s, a[0]), name='link peer', daemon=True).start()
 
     def _beacon(self):
-        b = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        b.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
         text = MAGIC + json.dumps({'name': socket.gethostname(), 'port': self.port}).encode()
         while not self._stop:
-            try:
-                b.sendto(text, ('255.255.255.255', BEACON))
-            except OSError:
-                pass
+            for here, to in ways_out():
+                try:
+                    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as b:
+                        b.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                        b.bind((here, 0))
+                        b.sendto(text, (to, BEACON))
+                except OSError:  # an adapter with nothing plugged in
+                    pass
             time.sleep(2)
 
     def _serve(self, s, addr):

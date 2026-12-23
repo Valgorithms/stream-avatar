@@ -20,6 +20,8 @@ It takes a webcam, a phone, a network camera, a file or a stream, works out how 
 
 ## First try on Windows
 
+**New to this? Follow [Start here](docs/START_HERE.md)**, one step at a time from nothing installed to your avatar in OBS. The same guide opens from **Guide** on the control page. In short:
+
 You need Windows 10 or 11, Python 3.11 to 3.14 from python.org, and Edge or Chrome.
 
 1. Download this repository and unpack it, or clone it.
@@ -36,6 +38,7 @@ Then load your own avatar: [how to get it out of your VRChat project](docs/AVATA
 
 | I want to | Read |
 |---|---|
+| go from nothing to my avatar in OBS, step by step | [START_HERE.md](docs/START_HERE.md) |
 | use my VRChat avatar | [AVATAR.md](docs/AVATAR.md) |
 | show it in OBS | [OBS.md](docs/OBS.md) |
 | use other cameras, phones or streams | [CAMERAS.md](docs/CAMERAS.md) |

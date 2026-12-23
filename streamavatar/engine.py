@@ -59,6 +59,7 @@ class App:
         self.hub, self.mixer, self.true_mixer = frames.Hub(self.metrics), Mixer(), Mixer()
         self.preview, self.picture_outs = frames.Preview(self.hub), {}  # picture_outs: the picture outputs that are on
         self.sources, self.trackers, self.outputs, self.layers = [], [], {}, {}
+        self.reopened = []
         self.renderer, self.cond, self.fresh, self._stop, self.last = None, threading.Condition(), False, False, None
         self.device, self.team, self.link, self.on_mixed, self.chips, self.hybrid = 'CPU', None, None, None, Chips(self.metrics), None
         self.simulation, self.simulated, self.settle = None, None, Settle()
@@ -210,6 +211,17 @@ class App:
             if self.server:
                 self.server.to_stage({'type': 'quality', **d})
 
+    def _reopen(self, now):
+        """OBS would show a frozen avatar after its window is closed by mistake."""
+        r = self.renderer
+        if r is None or r.running or self.server.stage is not None or self._stop or self.cfg['avatar'] == 'off':
+            return
+        self.reopened = [t for t in self.reopened if now - t < 120]
+        if len(self.reopened) < 3:
+            self.reopened.append(now)
+            self.metrics.event('warning', 'The avatar window was closed, so it was opened again. To stop the app, close its black window.')
+            self._draw()
+
     def _watch(self):
         import psutil
         meter, me, seen, last = Meter(), psutil.Process(), {}, time.monotonic()
@@ -217,6 +229,7 @@ class App:
         while not self._stop:
             time.sleep(1)
             now, used = time.monotonic(), 0.0
+            self._reopen(now)
             try:
                 procs = [me, *me.children(recursive=True)]
             except psutil.Error:
@@ -589,7 +602,7 @@ class App:
             before = self.cfg.data
             after = self.cfg.change(d, who)
             self._apply(before, after)
-            return {'config': after}
+            return {'config': self.cfg.data}  # with what the app adds by itself, such as a new pairing code
 
     def swap(self, cfg):
         """Run on other settings, as a simulation does."""

@@ -39,7 +39,7 @@ function status(s) {
   const p = Object.entries(s.control.playing).map(([k, v]) => `${k} ${v.name}`); $('playing').textContent = s.control.stopped ? 'Stopped. Tick the box again to allow it.' : p.length ? 'Playing: ' + p.join(', ') : 'Nothing playing';
   trackers(s.trackers); simulation(s.simulation);
   const list = s.other_computers.map(c => el('div', `${c.name}: ${c.role === 'worker' ? `lends its ${c.lends.kind ?? 'chip'} (${c.lends.name ?? '?'}), ${c.in_use ? `in use, ${c.whole_picture_ms} ms a picture there and back` : 'not used: ' + c.why_not}` : c.role === 'tracker' ? 'tracks its own camera' : 'shows the avatar'}. Network: usually ${c.network.usual_ms} ms, at times ${c.network.often_ms} ms${[c.network.here, c.network.there].includes('Wi-Fi') ? ', over Wi-Fi' : ''}`));
-  if (cfg?.link.on) { const h = el('p'); h.append('On the other computer run ', el('code', `python -m streamavatar help --code ${cfg.link.code}`), '. The code is needed the first time only.'); list.push(h); }
+  if (cfg?.link.on) { const h = el('p'); h.append('On the other computer, double-click ', el('code', 'help-main-computer.bat'), ' and type this code: ', el('code', cfg.link.code), '. It is needed the first time only.'); list.push(h); }
   $('peers').replaceChildren(...list);
   const low = [...s.quality.processor.lowered, ...s.quality.graphics.lowered]; $('lowered').textContent = low.length ? `Lowered for now, because of ${s.quality.processor.because || s.quality.graphics.because}: ${low.join(', ')}.` : '';
   $('record').textContent = s.control.recording ? 'Stop recording' : 'Record'; $('phonesay').textContent = s.phones?.joined.length ? `Joined: ${s.phones.joined.map(n => 'phone ' + n).join(', ')}` : '';

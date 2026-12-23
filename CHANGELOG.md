@@ -15,6 +15,10 @@
 - `link.priority`: the connection to your other computers is marked as live video, so Wi-Fi can pass it on first. Only this program's own connection, and no setting of the computer is changed. `bench --helper` measures with and without it.
 - Easing goes on at the avatar's own rate, also when a slow computer delivers few camera pictures. Shaky pictures no longer pass for fast movement, which let some corrections through at once.
 - Commands end at once when they are done. One could crash after its work, while Python took the video and model libraries down.
+- [Start here](docs/START_HERE.md): one guide from nothing installed to an avatar in OBS. All guides open from **Guide** on the control page, also with no internet.
+- The pairing code shows as soon as you let other computers join. It stayed empty until the page was opened again.
+- Other computers find this one on every network it is on. Before, a VPN program could swallow the call.
+- An avatar window that is closed by mistake opens again, so OBS doesn't freeze.
 - Preset and guide for VRChat on one computer with tracking on a laptop's NPU.
 - `/ws/pose` gives every pose to your own programs, with a guide.
 - `bench --helper --code` and `help --once --code` test two computers with a code for that one test, before they are paired.

@@ -108,8 +108,8 @@ None of this has run on the real thing. When real devices are there, start here.
 
 **Two computers**
 
-1. The laptop's NPU with VRChat running on the main PC, and with both on a cable. Without VRChat, over Wi-Fi, it has run once on two real computers: [the numbers](PERFORMANCE.md#two-computers). The changes made after that run are measured on a pretend network only.
-2. Whether the router goes by `link.priority`.
+1. The laptop's NPU with VRChat running on the main PC, and with both on a cable. Without VRChat, over Wi-Fi, it has run on two real computers: [the numbers](PERFORMANCE.md#two-computers).
+2. Whether `link.priority` helps when something else fills the same Wi-Fi.
 3. An NPU that is too slow, so that a graphics chip has to take over.
 
 **Everything else:** daily use on a Windows desk, hotkeys, a real Twitch channel, a real Stream Deck, the Whisper speech models and an avatar exported from a VRChat project.

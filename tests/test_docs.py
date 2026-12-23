@@ -90,3 +90,38 @@ def test_no_avatars_or_art_but_the_free_sample():
         pictures += [f'{at}/{f}' for f in fs if f.lower().endswith(('.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.mp4', '.webm')) and not at.startswith('streamdeck/')]
     assert found == ['streamavatar/webroot/sample.vrm']
     assert sorted(pictures) == ['tests/data/front.mp4', 'tests/data/side.mp4'], 'list new pictures here once you know they may be public'
+
+
+def test_the_first_guide_names_real_buttons():
+    """Whoever renames a button on the control page has to change the guide too."""
+    page = text('streamavatar/webroot/control.html') + text('streamavatar/webroot/control.js') + text('streamavatar/diagnose.py')
+    batch = text('setup.bat') + text('start.bat') + text('help-main-computer.bat')
+    ours = ['Video sources', 'Add', 'Remove', 'My room', 'At a desk', 'Standing, whole body', 'Recenter me', 'Tracking', 'Looking for a person', 'Problems', 'Speed', 'Lip sync', 'Sound', 'Picture', 'Whole body', 'Upper body', 'Face',
+            'Camera to finished picture', 'Avatar', 'Path to your .vrm file', 'Load', 'Match mouth and eyes', 'No problems found', 'The app is not answering', 'Low light', 'Mirror', 'Quality', 'Low', 'Other computers', 'Let my other computers join',
+            'in use', 'VRChat here, laptop tracks', 'Undo', 'Spout2 Capture', 'Media Source']
+    theirs = {'How it works:', 'Python 3.13', 'Code', 'Download ZIP', 'Extract All', 'More info', 'Run anyway', 'Leave it open.', 'You should see three windows:', 'You should see', 'Sources', '+', 'OK', 'Composite mode', 'Default',
+              'Premultiplied Alpha', 'Opaque', 'Stream Avatar', 'Local File', 'Input', 'Input Format', 'Restart playback when source becomes active', 'Reconnect Delay', 'Start Recording', 'The voice is ahead of the avatar?', 'Edit',
+              'Advanced Audio Properties', 'Sync Offset', 'VRM', "First, read the terms of the avatar and its clothes.", 'Add to VCC', 'Manage Project', 'SoulFlame VRM Exporter', 'Capture', 'Menu', 'Export', 'Copy as path', 'Start', 'Check, before you go live',
+              'Go live', 'Start Streaming', 'Stop', 'Stop Streaming', 'Get a newer version:', 'Run setup.bat first', 'Settings', 'Privacy & security', 'Camera', 'Restart', 'NPU', 'main computer', 'Once', 'private networks', 'Every day after that',
+              'The page says that the laptop is not used?', 'Network & internet', 'Wi-Fi', 'Network band', 'Advanced network settings', 'Disable', 'Enable', 'Options', 'OSC', 'Enabled', 'Way A in OBS.', 'Way B in OBS on Windows.', 'Part 5 from start to finish',
+              'A real webcam and microphone.', 'VRChat running at the same time.'}
+    bold = set(re.findall(r'\*\*(.+?)\*\*', text('docs/START_HERE.md')))
+    assert not bold - set(ours) - theirs, 'say in this test whose button that is'
+    for x in ours:
+        assert x in bold and x in page, x
+    assert 'Run setup.bat first' in batch and 'Ready. Double-click start.bat.' in batch and '`Ready. Double-click start.bat.`' in text('docs/START_HERE.md')
+    assert 'Lending: {w.device}' in text('streamavatar/__main__.py') and "print('Connected.'" in text('streamavatar/link.py')
+
+
+def test_the_guides_open_in_the_browser():
+    from streamavatar import guide
+    assert guide.FIRST in guide.names() and guide.page('../README') is None and guide.page('NOTHING') is None
+    for n in guide.names():
+        h = guide.page(n)
+        body = re.sub(r'<pre>.*?</pre>|<code>.*?</code>', '', h, flags=re.S)
+        assert '**' not in body and '](' not in body and '`' not in body, n
+        for a in re.findall(r'href="#([^"]+)"', h):
+            assert f'id="{a}"' in h, a
+        for k in ('ul', 'ol', 'li', 'table', 'pre'):
+            assert len(re.findall(rf'<{k}[ >]', h)) == h.count(f'</{k}>'), (n, k)
+    assert '&lt;script' in guide.render('a <script>alert(1)</script>') and 'javascript:' not in guide.render('[x](javascript:alert(1))')

@@ -213,6 +213,16 @@ def test_trial_pictures_are_as_large_as_real_ones():
         assert 12_000 < n < 32_000, n
 
 
+def test_every_network_hears_where_the_main_computer_is(monkeypatch):
+    import psutil
+    from types import SimpleNamespace as N
+    A = lambda ip, mask: [N(family=socket.AF_INET, address=ip, netmask=mask)]
+    monkeypatch.setattr(psutil, 'net_if_stats', lambda: {n: N(isup=n != 'unplugged') for n in ('cable', 'vpn', 'hotspot', 'lo', 'unplugged', 'none')})
+    monkeypatch.setattr(psutil, 'net_if_addrs', lambda: {'cable': A('192.168.1.10', '255.255.255.0'), 'vpn': A('26.1.2.3', '255.0.0.0'), 'hotspot': A('192.168.137.1', '255.255.255.0'), 'lo': A('127.0.0.1', '255.0.0.0'),
+                                                         'unplugged': A('10.0.0.5', '255.0.0.0'), 'none': A('169.254.7.7', '255.255.0.0')})
+    assert L.ways_out() == [('', '255.255.255.255'), ('192.168.1.10', '192.168.1.255'), ('26.1.2.3', '26.255.255.255'), ('192.168.137.1', '192.168.137.255')]
+
+
 def test_a_one_time_code_leaves_nothing_behind(tmp_path, clip, port, monkeypatch):
     from streamavatar import bench, choose
     from streamavatar.config import Config

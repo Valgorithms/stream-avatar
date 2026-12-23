@@ -104,6 +104,40 @@ def test_settings_are_checked_and_undone(app):
     assert app.cfg['zoom'] == was
 
 
+def test_a_new_pairing_code_shows_at_once(app):
+    d = app.change({'link': {'on': True, 'port': free()}})
+    try:
+        assert len(d['config']['link']['code']) > 8 and d['config'] == app.cfg.data
+    finally:
+        app.change({'link': {'on': False, 'code': ''}})
+
+
+def test_the_guide_needs_no_key(app):
+    with urllib.request.urlopen(app.server.address + '/guide', timeout=10) as r:
+        assert b'Start here' in r.read() and r.headers['Content-Type'].startswith('text/html')
+    with pytest.raises(urllib.error.HTTPError):
+        urllib.request.urlopen(app.server.address + '/guide/..%2FREADME', timeout=10)
+
+
+def test_a_closed_avatar_window_opens_again(app):
+    from types import SimpleNamespace as N
+    a, n = app, []
+    before = a.renderer, a._draw, a.cfg
+    try:
+        a.cfg = {'avatar': ''}
+        a.renderer, a._draw = N(running=False, stop=lambda: None), lambda: n.append(1)
+        for t in (1000, 1001, 1002, 1003, 1004):  # a program that can't stay open isn't started for ever
+            a._reopen(t)
+        assert len(n) == 3
+        a._reopen(1200)
+        a.renderer = N(running=True, stop=lambda: None)
+        a._reopen(1201)
+        assert len(n) == 4
+    finally:
+        a.renderer, a._draw, a.cfg = before
+        a.reopened = []
+
+
 def test_too_many_calls(app):
     assert 429 in [call(app, 'control_status', wait=False)[0] for _ in range(40)]
 
