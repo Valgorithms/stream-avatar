@@ -21,7 +21,7 @@ import struct
 import sys
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 
 import numpy as np
 from cryptography.exceptions import InvalidTag
@@ -29,6 +29,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
 from . import models, runtime
+from .priority import Mark, full_speed
 
 MAGIC = b'SAV1'
 BEACON = 8767
@@ -69,6 +70,7 @@ class Pipe:
         a, b = AESGCM(k[:32]), AESGCM(k[32:])
         self.out, self.inn = (b, a) if server else (a, b)
         self.sent = self.received = 0
+        self.mark, self.wanted = None, False
 
     def _read(self, n):
         b = bytearray(n)
@@ -104,7 +106,19 @@ class Pipe:
         k, = struct.unpack_from('<I', p)
         return json.loads(p[4:4 + k]), memoryview(p)[4 + k:]
 
+    def prioritise(self, on):
+        """Ask the network to pass this connection on first, or stop asking. Only what this side sends is marked."""
+        if self.mark:
+            self.mark.off()
+        self.wanted, self.mark = bool(on), Mark(self.s) if on else None
+        return self.priority()
+
+    def priority(self):
+        return 'off' if not self.wanted else 'marked' if self.mark.on else f'not possible: {self.mark.why}'
+
     def close(self):
+        if self.mark:
+            self.mark.off()
         try:
             self.s.shutdown(socket.SHUT_RDWR)
         except OSError:
@@ -146,6 +160,27 @@ def middle(v, at=0.5):
     return v[min(len(v) - 1, int(len(v) * at))] if v else 0.0
 
 
+def _open(d):
+    """A cut-out that arrived, as RGB, or None."""
+    import cv2
+    try:
+        p = cv2.imdecode(np.frombuffer(d, np.uint8), cv2.IMREAD_COLOR)
+        return None if p is None else cv2.cvtColor(p, cv2.COLOR_BGR2RGB)
+    except cv2.error:
+        return None
+
+
+def trial_pictures():
+    """Made-up cut-outs that are as large to send as real ones from a webcam, 15 to 30 kB. Plain noise would be 85 kB, and make a good Wi-Fi look slow."""
+    import cv2
+    out = {}
+    for k, n in {'pose': 256, 'face': 256, 'hand': 224}.items():
+        r = np.random.default_rng(n)
+        soft = cv2.resize(r.integers(40, 215, (n // 16, n // 16, 3), np.uint8), (n, n), interpolation=cv2.INTER_CUBIC).astype(np.float32)
+        out[k] = np.clip(soft + cv2.GaussianBlur(r.normal(0, 9, (n, n, 3)).astype(np.float32), (0, 0), 1.0), 0, 255).astype(np.uint8)
+    return out
+
+
 class Peer:
     def __init__(self, pipe, info, addr):
         self.pipe, self.info, self.addr, self.clock = pipe, info, addr, Clock()
@@ -154,11 +189,29 @@ class Peer:
         self.fit, self.why, self.probe_at, self.fails, self.over, self.since = False, 'it is being tried out', 0.0, 0, None, 0.0
         self.pings, self.drops, self.power, self.line = deque(maxlen=60), deque(maxlen=50), None, line(pipe.s) if hasattr(pipe, 's') else {}
         self.lends = info.get('lends') or {}
+        self.stuck, self.done, self.net, self.there = None, Counter(), deque(maxlen=2000), 'unknown'
 
     def whole(self):
         """Milliseconds for one picture there and back: the body, then face and hands side by side. None before it was tried."""
         t = self.trip
         return t['pose'] + max(t.get('face', 0), t.get('hand', 0)) if 'pose' in t else None
+
+    def heard(self):
+        """Anything that arrives shows that the network has caught up, since everything stays in order."""
+        self.stuck = None
+
+    def late(self):
+        """An answer is overdue. Wi-Fi stands still now and then, so this computer does the work until the next message comes in.
+        The chip loses the work when that goes on for a second, or keeps happening."""
+        now = time.monotonic()
+        if self.stuck is None:
+            self.stuck = now
+            self.lost += 1
+            self.drops.append(now)
+        if self.fit and now - self.stuck > 1:
+            self.drop('it stopped answering')
+        elif self.fit and sum(t > max(self.since, now - 10) for t in self.drops) >= 6:
+            self.drop('too many answers come late')
 
     def drop(self, why):
         """Take the work back. The chip is tried again soon, and later each time that fails."""
@@ -168,9 +221,8 @@ class Peer:
 
     def probe(self, size='full'):
         """Try the chip on made-up cut-outs, while real tracking stays here."""
-        side = {'pose': 256, 'face': 256, 'hand': 224}
-        pic = {k: np.random.default_rng(n).integers(0, 255, (n, n, 3), np.uint8) // 3 + 60 for k, n in side.items()}
-        got = {k: [] for k in side}
+        pic = trial_pictures()
+        got = {k: [] for k in pic}
         for i in range(6):  # the first ones may wait for the chip to wake up, so the middle counts
             got['pose'].append(self._timed('pose', pic['pose'], size))
             ts = [threading.Thread(target=lambda k: got[k].append(self._timed(k, pic[k], size)), args=(k,)) for k in ('face', 'hand', 'hand')]
@@ -192,6 +244,8 @@ class Peer:
     def judge(self, room, metrics, size='full'):
         """Once a second. room: (most milliseconds a whole picture may take, why not more)."""
         now, (most, reason) = time.monotonic(), room
+        if self.stuck is not None:
+            self.late()
         if self.fit:
             w = self.whole()
             if w <= most * 1.15:
@@ -226,9 +280,12 @@ class Peer:
     def ask(self, kind, crop, timeout=None, size='full', trying=False):
         """Have the other computer run a model on one cut-out. Raises when it takes too long."""
         import cv2
+        if self.stuck is not None and not trying:
+            self.late()
+            raise Broken('the network is catching up')
         t = time.monotonic()
-        timeout = timeout or min(LATE, max(0.03, 4 * self.trip.get(kind, 20) / 1000))
-        ok, j = cv2.imencode('.jpg', crop[:, :, ::-1], [cv2.IMWRITE_JPEG_QUALITY, 92, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444])
+        timeout = timeout or min(LATE, max(0.02, 2.5 * self.trip.get(kind, 20) / 1000))
+        ok, j = cv2.imencode('.jpg', cv2.cvtColor(np.ascontiguousarray(crop), cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 92, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444])
         i, q = next(self.ids), queue.SimpleQueue()
         self.waiting[i] = q
         try:
@@ -236,10 +293,7 @@ class Peer:
             head, data = q.get(timeout=timeout)
         except (queue.Empty, OSError) as e:
             if not trying:
-                self.lost += 1
-                self.drops.append(time.monotonic())
-                if self.fit:
-                    self.drop('an answer came too late')
+                self.late()
             raise Broken('too slow') from e
         finally:
             self.waiting.pop(i, None)
@@ -258,13 +312,16 @@ class Peer:
         if not trying:
             self.trip[kind] = self.trip.get(kind, ms) * 0.9 + ms * 0.1
             self.jobs += 1
+            self.done[kind] += 1
+            if 'all' in head:
+                self.net.append(ms - float(head['all']))
         return out
 
     def network(self):
         """Round trips of small messages: the best, the usual, and what one in twenty takes at least. Milliseconds."""
         v = [x * 1000 for x in self.pings]
         lately = [t for t in self.drops if time.monotonic() - t < 300]
-        return {'best_ms': round(min(v, default=0), 1), 'usual_ms': round(middle(v), 1), 'often_ms': round(middle(v, 0.95), 1), 'measured': len(v), 'late_answers_in_5_minutes': len(lately),
+        return {'best_ms': round(min(v, default=0), 1), 'usual_ms': round(middle(v), 1), 'often_ms': round(middle(v, 0.95), 1), 'measured': len(v), 'late_answers_in_5_minutes': len(lately), 'priority_here': self.pipe.priority() if self.pipe else 'off', 'priority_there': self.there,
                 'here': self.line.get('kind', 'unknown'), 'there': (self.info.get('line') or {}).get('kind', 'unknown'), 'mbit_here': self.line.get('mbit', 0), 'mbit_there': (self.info.get('line') or {}).get('mbit', 0)}
 
     def lending(self):
@@ -328,7 +385,9 @@ class LinkServer:
             info, _ = pipe.recv()
             if info.get('role') not in ('worker', 'tracker', 'screen'):
                 raise Broken('unknown role')
-            pipe.send({'ok': True})
+            first = bool(getattr(self.app, 'cfg', {'link': {}})['link'].get('priority', True))
+            pipe.send({'ok': True, 'priority': first})
+            pipe.prioritise(first)
             s.settimeout(6)
             p = Peer(pipe, info, addr)
             with self.lock:
@@ -346,7 +405,10 @@ class LinkServer:
             while not self._stop:
                 h, data = pipe.recv()
                 do = h.get('do')
-                if do == 'pong':
+                p.heard()
+                if do == 'priority':
+                    p.there = str(h.get('now'))[:160]
+                elif do == 'pong':
                     now = time.monotonic()
                     p.clock.add(h['sent'], h['now'], now)
                     p.pings.append(now - h['sent'])
@@ -513,6 +575,7 @@ class Helper:
 
     def run(self):
         wait, start = 0.5, time.monotonic()
+        full_speed()
         while not self._stop:
             in_ = False
             try:
@@ -521,7 +584,7 @@ class Helper:
                 s = socket.create_connection((self.host, self.port), 5)
                 self.pipe = Pipe(s, self.code, False)
                 self.pipe.send(self.hello())
-                self.pipe.recv()
+                first = self.pipe.recv()[0].get('priority')
                 in_ = True
                 s.settimeout(6)
                 self.state, wait = 'connected', 0.5
@@ -529,12 +592,16 @@ class Helper:
                     self._remember()
                 stay_awake(True)
                 self.joined()
+                if first is not None:  # an older main computer doesn't say
+                    self.pipe.send({'do': 'priority', 'now': self.pipe.prioritise(first)})
                 n = 0
                 while not self._stop:
                     h, d = self.pipe.recv()
                     if h.get('do') == 'ping':
                         n = n + 1
                         self.pipe.send({'do': 'pong', 'sent': h['sent'], 'now': time.monotonic(), **({'power': power()} if n % 20 == 1 else {})})
+                    elif h.get('do') == 'priority':
+                        self.pipe.send({'do': 'priority', 'now': self.pipe.prioritise(h.get('on'))})
                     else:
                         self.on(h, d)
             except (OSError, ValueError, KeyError) as e:
@@ -587,8 +654,9 @@ class Worker(Helper):
         self.models = {f'pose {size}': Model(p(f'pose_{size}', 'pose_landmarks_detector.tflite'), [0, 1, 3, 4], self.device), 'hand': Model(p('hand', 'hand_landmarks_detector.tflite'), None, self.device),
                        'face': Model(p('face', 'face_landmarks_detector.tflite'), None, self.device)}
         self.size = size
-        self.busy, self.jobs, self.q = [], 0, queue.SimpleQueue()
-        threading.Thread(target=self._work, daemon=True).start()
+        self.busy, self.jobs, self.q, self.out = [], 0, queue.SimpleQueue(), queue.SimpleQueue()
+        threading.Thread(target=self._work, name='chip', daemon=True).start()
+        threading.Thread(target=self._answer, name='answers', daemon=True).start()
 
     def hello(self):
         d = next((x for x in runtime.devices() if x['id'] == self.device), {'kind': self.device, 'name': self.device})
@@ -606,41 +674,47 @@ class Worker(Helper):
             self.models[f'pose {size}'] = runtime.Model(models.path(f'pose_{size}', 'pose_landmarks_detector.tflite'), [0, 1, 3, 4], self.device)
         return self.models[f'pose {size}']
 
+    # Pictures are opened here, run on the chip in _work and sent back in _answer, so that the chip never waits for the other two.
     def on(self, h, d):
         if h.get('do') == 'run':
-            self.q.put((self.pipe, h, bytes(d)))
+            t = time.monotonic()
+            self.q.put((self.pipe, h, _open(d), t))
 
     def _work(self):
-        import cv2
-
-        from .detect import _refine
         while True:
-            pipe, h, d = self.q.get()
+            pipe, h, img, came = self.q.get()
             now = time.monotonic()
             self.busy = [b for b in self.busy if now - b[0] < 1]
             try:
                 m = self._model(h)
                 if m is None or sum(b[1] for b in self.busy) * 100 > self.limit:
-                    pipe.send({'do': 'result', 'id': h['id'], 'error': 'busy' if m else 'unknown model'})
+                    self.out.put((pipe, h, 'busy' if m else 'unknown model', came, 0))
                     continue
-                img = cv2.imdecode(np.frombuffer(d, np.uint8), cv2.IMREAD_COLOR)
                 if img is None or img.shape[:2] != m.shape[1:3]:
-                    pipe.send({'do': 'result', 'id': h['id'], 'error': 'bad picture'})
+                    self.out.put((pipe, h, 'bad picture', came, 0))
                     continue
-                out = m.run(img[:, :, ::-1].astype(np.float32)[None] * (1 / 255))
-                if h['model'] == 'pose':  # the heat map is large, so it is used here and not sent back
-                    ld = out[0].copy()
-                    q = ld[0].reshape(39, 5)
-                    q[:, :2] = _refine(q[:, :2], out[2][0])
-                    out = [ld, out[1], out[3]]
-                pipe.send({'do': 'result', 'id': h['id'], 'shapes': [list(o.shape) for o in out], 'ms': round((time.monotonic() - now) * 1000, 2)}, b''.join(np.ascontiguousarray(o, np.float32).tobytes() for o in out))
+                out = [np.array(o, np.float32) for o in m.picture(img)]  # a copy: the next run writes over the model's own
                 self.jobs += 1
                 self.busy.append((now, time.monotonic() - now))
+                self.out.put((pipe, h, out, came, time.monotonic() - now))
             except (OSError, ValueError, RuntimeError) as e:
-                try:
-                    pipe.send({'do': 'result', 'id': h.get('id'), 'error': f'its chip failed: {str(e).splitlines()[0][:100] if str(e) else type(e).__name__}'})
-                except OSError:
-                    pass
+                self.out.put((pipe, h, f'its chip failed: {str(e).splitlines()[0][:100] if str(e) else type(e).__name__}', came, 0))
+
+    def _answer(self):
+        from .detect import _refine
+        while True:
+            pipe, h, out, came, took = self.out.get()
+            try:
+                if isinstance(out, str):
+                    pipe.send({'do': 'result', 'id': h.get('id'), 'error': out})
+                    continue
+                if h['model'] == 'pose':  # the heat map is large, so it is used here and not sent back
+                    q = out[0][0].reshape(39, 5)
+                    q[:, :2] = _refine(q[:, :2], out[2][0])
+                    out = [out[0], out[1], out[3]]
+                pipe.send({'do': 'result', 'id': h['id'], 'shapes': [list(o.shape) for o in out], 'ms': round(took * 1000, 2), 'all': round((time.monotonic() - came) * 1000, 2)}, b''.join(o.tobytes() for o in out))
+            except (OSError, ValueError):
+                pass
 
 
 class RemoteTracker(Helper):

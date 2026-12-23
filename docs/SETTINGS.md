@@ -78,6 +78,7 @@ Most of these are on the control page. All are in `data/settings.json`, and can 
 | `link.port` | `8766` | The port they use. 1024 to 65535. |
 | `link.code` | `""` | The pairing code. Made by itself. |
 | `link.screen_mbps` | `18.0` | Network use for sending the picture to another computer. 0.5 to 200. |
+| `link.priority` | `true` | Ask Windows and the Wi-Fi to pass the link to your other computers on before other traffic. It marks only this program's own connection. |
 | `subtitles.on` | `false` | Show what you say. See [SUBTITLES.md](SUBTITLES.md). |
 | `subtitles.input` | `"same"` | `same` as lip sync, or another sound. |
 | `subtitles.whisper_folder` | `""` | A Whisper model in OpenVINO format, in place of the small one. |

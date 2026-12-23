@@ -31,6 +31,7 @@ def apart(a, b):
 class Score:
     def __init__(self, world):
         self.world, self.lock = world, threading.Lock()
+        self.pictured = lambda: 0.0  # when the camera picture was taken that the pose goes by
         self.seen, self.space, self.n = deque(maxlen=40000), deque(maxlen=8000), 0
 
     def take(self, m):
@@ -39,7 +40,7 @@ class Score:
         if not m.bones:
             return
         self.n += 1
-        row = now, ways(m.bones)
+        row = now, ways(m.bones), self.pictured() or 0.0
         with self.lock:
             self.seen.append(row)
         raw = m.extra.get('to_vr')
@@ -71,9 +72,10 @@ class Score:
         turned = apart(w[1:], w[:-1])
         speed = np.maximum(apart(true[2:], true[:-2]) / (2 * step), 0)  # degrees a second the person really turns
         near = np.array([speed[max(0, i - 8):i + 9].max(0) for i in np.clip(np.round((t[1:] - lag - grid[0]) / step).astype(int), 0, len(speed) - 1)])
-        extra = turned - near * dt[:, None]
+        # Between two camera pictures only corrections move on. A step at a new picture stands for all the time since the last one.
+        extra = turned - near * np.maximum(dt, np.clip(np.diff([x[2] for x in s]), 0, 0.5))[:, None]
         hit = np.flatnonzero(extra.max(1) > JUMP)
-        which = [{'second': round(float(self.world.time(t[k + 1])), 2), 'part': NAMES[int(np.argmax(extra[k]))], 'degrees': round(float(extra[k].max()))} for k in hit]
+        which = [{'second': round(float(self.world.time(t[k + 1])), 2), 'part': NAMES[int(np.argmax(extra[k]))], 'degrees': round(float(extra[k].max())), 'after_ms': round(1000 * float(dt[k]))} for k in hit]
         i = [NAMES.index(n) for n in NAMES]
         out = {'poses': len(s), 'poses_a_second': round(len(s) / (t[-1] - t[0]), 1), 'longest_pause_ms': round(1000 * float(dt.max())), 'delay_ms': round(1000 * lag),
                'degrees_off': {g: round(float(np.median(err[:, [NAMES.index(n) for n in ns]])), 1) for g, ns in GROUPS.items()}, 'all_degrees_off': round(float(np.median(err[:, i])), 1),

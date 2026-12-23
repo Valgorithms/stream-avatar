@@ -160,7 +160,18 @@ def pair(clip=None, seconds=15, wait=90, code=None):
         raise RuntimeError('The port for other computers is taken. Close Stream Avatar on this computer first.')
     me, meter = psutil.Process(), Meter()
 
-    def part():
+    def other():
+        return next((p for p in list(a.link.peers) if p.role == 'worker'), None)
+
+    def part(first=None):
+        p = other()
+        if p and first is not None:  # with and without the mark that asks the network to go first, on both sides
+            p.pipe.prioritise(first)
+            p.pipe.send({'do': 'priority', 'on': first})
+            time.sleep(1)
+        if p:
+            [x.clear() for x in (p.pings, p.net, p.done)]
+        lost = p.lost if p else 0
         a.metrics.values.clear()
         cpu, t, n, gpu = sum(me.cpu_times()[:2]), time.monotonic(), a.metrics.counts.get('poses', 0), []
         while time.monotonic() - t < seconds:
@@ -168,7 +179,13 @@ def pair(clip=None, seconds=15, wait=90, code=None):
             gpu.append(meter.read()['gpu'])
         k, w = a.metrics.snapshot()['timings_ms'], time.monotonic() - t
         gpu = [x for x in gpu if x is not None]
-        return {'poses_a_second': round((a.metrics.counts.get('poses', 0) - n) / w, 1), 'picture_to_pose_ms': k.get('camera to pose', {}), 'cpu_percent_of_one_core': round(100 * (sum(me.cpu_times()[:2]) - cpu) / w, 1),
+        there = {}
+        if p and first is not None:
+            v = sorted(p.net)
+            at = lambda q: round(v[min(len(v) - 1, int(len(v) * q))], 1) if v else None
+            there = {'done_there_percent': round(100 * p.done['pose'] / max(1, a.metrics.counts.get('poses', 0) - n)), 'network_while_working_ms': {'middle': at(0.5), 'slowest_5_percent': at(0.95), 'slowest': at(1)},
+                     'late_answers': p.lost - lost, 'whole_picture_ms': round(p.whole(), 1) if p.whole() else None, 'chip_ms': {k: round(x, 1) for k, x in p.work.items()}, 'priority_here': p.pipe.priority(), 'priority_there': p.there, 'why_not': p.why}
+        return {**there, 'poses_a_second': round((a.metrics.counts.get('poses', 0) - n) / w, 1), 'picture_to_pose_ms': k.get('camera to pose', {}), 'cpu_percent_of_one_core': round(100 * (sum(me.cpu_times()[:2]) - cpu) / w, 1),
                 'graphics_percent': round(sum(gpu) / len(gpu), 1) if gpu else None}
     try:
         print(f'Waiting up to {wait:g} seconds for the other computer. ' + ('Start `python -m streamavatar help --once --code` there, with the same code.' if code else 'Start help-main-computer.bat there.'), flush=True)
@@ -178,9 +195,10 @@ def pair(clip=None, seconds=15, wait=90, code=None):
                 raise RuntimeError('No other computer lent its chip.')
             time.sleep(0.2)
         time.sleep(4)
-        used, r = a.helper('pose') is not None, {'with_it': part()}
+        used, r = a.helper('pose') is not None, {'with_it': part(True)}
         r['other_computer'] = next((s for s in a.link.status() if s['role'] == 'worker'), {})
         r['used'] = used and a.helper('pose') is not None
+        r['without_priority'] = part(False)
         a.link.helper = lambda kind: None
         time.sleep(2)
         r['alone'], r['this_computer'] = part(), a.chips.name(a.trackers[0].device)
@@ -198,10 +216,14 @@ def pair_text(r):
     L.append(f"{o['name']} lends {o['lends']['kind']} ({o['lends']['name']}). {'It did the work.' if r['used'] else 'It was not used all the time: ' + (o['why_not'] or 'it dropped out in between')}")
     L.append(f"Network: best {n['best_ms']} ms, usually {n['usual_ms']} ms, one in twenty over {n['often_ms']} ms. Here {n['here']}, there {n['there']}.")
     L.append(f"A whole picture there and back: {o['whole_picture_ms']} ms. The chip's part: {o['chip_ms']}. Late answers: {o['lost']}")
-    for k, name in (('with_it', f"With {o['name']}"), ('alone', f"This computer alone, on {r['this_computer']}")):
+    L.append('Asking the network to go first: here ' + r['with_it'].get('priority_here', 'unknown') + ', there ' + r['with_it'].get('priority_there', 'unknown') + '.')
+    for k, name in (('with_it', f"With {o['name']}"), ('without_priority', f"With {o['name']}, not asking to go first"), ('alone', f"This computer alone, on {r['this_computer']}")):
         x = r[k]
         L.append(f"{name}: {x['picture_to_pose_ms'].get('middle')} ms from picture to pose (one in twenty over {x['picture_to_pose_ms'].get('slowest_5_percent')}), {x['poses_a_second']} poses a second, "
                  f"{x['cpu_percent_of_one_core']}% of one CPU core here" + (f", graphics card at {x['graphics_percent']}%" if x['graphics_percent'] is not None else ''))
+        if 'done_there_percent' in x:
+            w = x['network_while_working_ms']
+            L.append(f"  {x['done_there_percent']}% of the pictures done there, {x['whole_picture_ms']} ms there and back, of it the chip {x['chip_ms']}. The network's part of one answer: {w['middle']} ms, one in twenty over {w['slowest_5_percent']}. Late answers: {x['late_answers']}")
     return '\n'.join(L + r['advice'])
 
 

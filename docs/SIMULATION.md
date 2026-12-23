@@ -76,6 +76,7 @@ These faults showed up in simulation and are fixed:
 - After a changed output setting, Spout2 could come back as "Stream Avatar_1", and OBS stayed empty. The sender now goes on, and a name is free before it is used again.
 - An arm that left the picture fell to its resting pose at once. It now eases there.
 - When a busy computer delivered a picture late just after a camera's correction, the easing was skipped and an arm jumped up to 70 degrees. It now goes on easing.
+- On a slow computer the easing moved on only with each camera picture, in steps of up to 64 degrees. It now moves with the avatar.
 - A headset that was taken off kept turning the head for up to three seconds. The camera now notices within half a second.
 - When something hid an arm, the camera went on guessing it, and a tracked hand got an elbow up to 100 degrees off. The camera's word on an elbow now counts only while it puts the hand where the controller is.
 
@@ -107,8 +108,9 @@ None of this has run on the real thing. When real devices are there, start here.
 
 **Two computers**
 
-1. The laptop's NPU over a real cable and real Wi-Fi, with VRChat running on the main PC. `bench --helper` measures it.
-2. An NPU that is too slow, so that a graphics chip has to take over.
+1. The laptop's NPU with VRChat running on the main PC, and with both on a cable. Without VRChat, over Wi-Fi, it has run once on two real computers: [the numbers](PERFORMANCE.md#two-computers). The changes made after that run are measured on a pretend network only.
+2. Whether the router goes by `link.priority`.
+3. An NPU that is too slow, so that a graphics chip has to take over.
 
 **Everything else:** daily use on a Windows desk, hotkeys, a real Twitch channel, a real Stream Deck, the Whisper speech models and an avatar exported from a VRChat project.
 

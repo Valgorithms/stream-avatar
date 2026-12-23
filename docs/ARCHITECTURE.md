@@ -52,6 +52,7 @@ Parts are torso, head, leftArm, rightArm, legs, leftFingers, rightFingers and fa
 | `oscin.py`, `outputs/` | OSC in; VMC, VRChat and SteamVR out |
 | `frames.py`, `packed.py` | finished pictures for every output; the picture for another computer |
 | `link.py` | encrypted link: lending a processor, a remote camera, a remote screen |
+| `priority.py` | asks the network to pass the link on first, and Windows not to slow the program down |
 | `governor.py`, `presets.py`, `bench.py` | limits, presets, the benchmark |
 | `metrics.py`, `diagnose.py` | measurements, and problems with their fixes |
 | `sim/` | pretend person, webcam, SteamVR, laptop, VRChat and OBS, the scenes, and the score against the true movement |

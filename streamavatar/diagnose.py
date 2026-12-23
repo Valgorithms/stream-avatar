@@ -28,7 +28,7 @@ def findings(s, cfg, metrics=None):
             add('warning', f"Tracking from {n} shakes by about {q['jitter_mm']} mm.", 'Raise smoothing, or improve light.', {'tracking': {'smoothing': round(min(4, cfg['tracking']['smoothing'] * 1.6), 2)}})
     for c in s.get('other_computers', []):
         n = c.get('network') or {}
-        if n.get('measured', 0) >= 10 and (n['usual_ms'] > 6 or n['often_ms'] > 15 or n['late_answers_in_5_minutes'] > 3):
+        if n.get('measured', 0) >= 10 and (n['usual_ms'] > 6 or n['often_ms'] > 15 or n['late_answers_in_5_minutes'] > 20):
             air = [w for w, k in ((c['name'], n['there']), ('this computer', n['here'])) if k == 'Wi-Fi']
             late = f", and {n['late_answers_in_5_minutes']} answers came too late in the last 5 minutes" if n['late_answers_in_5_minutes'] else ''
             add('warning', f"The network to {c['name']} is slow: usually {n['usual_ms']} ms there and back, at times {n['often_ms']} ms{late}.",

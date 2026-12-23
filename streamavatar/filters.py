@@ -1,4 +1,7 @@
 """Steadying. Slow movement is smoothed hard, fast movement passes with little delay (the 1-euro method)."""
+import copy
+import threading
+
 import numpy as np
 
 from . import quat as Q
@@ -49,68 +52,99 @@ class Settle:
     was moving, the avatar swings there within about a third of a second. Ordinary movement passes through untouched and on time.
 
     It works on the bones' turns in the room. An elbow that starts to bend another way turns the upper arm about itself and the
-    forearm back again, which would look like two jumps if each were taken by itself."""
+    forearm back again, which would look like two jumps if each were taken by itself.
+
+    Call it with each new pose. While `busy`, `more` carries the swing on between the camera's pictures, which come too seldom
+    on a slow computer to swing smoothly."""
     TIME = 0.07
 
     def __init__(self):
         from .motion import _LINK, BONES, PARENT
         self.names = [b for b in BONES if b in _LINK]
-        self.up = [self.names.index(PARENT[b]) if PARENT.get(b) in self.names else -1 for b in self.names]
-        self.t, self.local, self.sets, self.usual = None, None, {}, 1 / 30
+        self.up = np.array([self.names.index(PARENT[b]) if PARENT.get(b) in self.names else -1 for b in self.names])
+        self.t, self.at, self.m, self.local, self.sets, self.there, self.busy, self.lock = None, None, None, None, {}, [], False, threading.Lock()
 
-    def __call__(self, m):
-        dt = 1.0 if self.t is None else m.t - self.t
-        if dt <= 0:
-            return m
-        self.t = m.t
-        if dt > 0.5 or self.local is None:
-            self.sets, self.local = {}, np.tile((0.0, 0.0, 0.0, 1.0), (len(self.names), 1))
-        else:
-            self.usual += (min(dt, 2 * self.usual) - self.usual) * 0.1
-        there = [i for i, b in enumerate(self.names) if b in m.bones]
-        if there:
-            local = self.local.copy()  # a part that isn't seen keeps its last turn, for when it comes back
-            local[there] = [m.bones[self.names[i]] for i in there]
-            room = np.empty_like(local)
-            for i, u in enumerate(self.up):
-                room[i] = local[i] if u < 0 else Q.mul(room[u], local[i])
-            out, moved = self._go('bones', room, dt, True)
-            self.local = local
-            if moved:
-                up = np.array(self.up)
-                self.local = np.where(up[:, None] < 0, out, _times(out[up] * (-1, -1, -1, 1), out))
-                m.bones = {**m.bones, **{self.names[i]: self.local[i] for i in there}}
-        if m.joints is not None:
-            names = tuple(m.joints)
-            at, moved = self._go(names, np.array([m.joints[j] for j in names]), dt, False)
-            if moved:
-                m.joints = dict(zip(names, at))
-        return m
+    def __call__(self, m, now=None):
+        """now: the time to swing on to; left out, the pose's own."""
+        with self.lock:
+            dt = 1.0 if self.t is None else m.t - self.t
+            if dt <= 0:
+                return m
+            self.t, now = m.t, m.t if now is None else now
+            if dt > 0.5 or self.local is None:
+                self.sets, self.local = {}, np.tile((0.0, 0.0, 0.0, 1.0), (len(self.names), 1))
+            self._on(now)
+            self.there = [i for i, b in enumerate(self.names) if b in m.bones]
+            if self.there:
+                local = self.local.copy()  # a part that isn't seen keeps its last turn, for when it comes back
+                local[self.there] = [m.bones[self.names[i]] for i in self.there]
+                room = np.empty_like(local)
+                for i, u in enumerate(self.up):
+                    room[i] = local[i] if u < 0 else Q.mul(room[u], local[i])
+                self._see('bones', room, dt, True)
+                self.local = local
+            if m.joints is not None:
+                self._see(tuple(m.joints), np.array([*m.joints.values()]), dt, False)
+            self.m = m
+            return self._shown()
 
-    def _go(self, kind, new, dt, turns):
-        """(eased values, whether anything is being eased)"""
+    def more(self, now):
+        """The newest pose with the swing carried on, or None when there is nothing to do."""
+        with self.lock:
+            if not self.busy or self.m is None:
+                return None
+            self._on(now)
+            return self._shown()
+
+    def forget(self):
+        """Nobody is there any more."""
+        self.m, self.busy = None, False
+
+    def _on(self, now):
+        """What is left of earlier corrections dies away like a door closer: it starts gently and never swings past."""
+        dt = 0.0 if self.at is None else min(0.05, max(0.0, now - self.at))  # after a hold-up it goes on from where it was, as nobody saw the part in between
+        self.at = now
+        k = np.exp(-dt / self.TIME)
+        for s in self.sets.values():
+            a = s['v'] + s['x'] / self.TIME
+            s['x'], s['v'] = (s['x'] + a * dt) * k, (s['v'] - a * dt / self.TIME) * k
+            s['x'][np.abs(s['x']).max(1) < 0.002] = 0.0
+
+    def _see(self, kind, new, dt, turns):
         s = self.sets.get(kind)
         if s is None:
-            self.sets[kind] = {'was': new, 'out': new, 'speed': np.zeros(len(new)), 'x': np.zeros((len(new), 3)), 'v': np.zeros((len(new), 3))}
-            return new, False
+            self.sets[kind] = {'was': new, 'turns': turns, 'speed': np.zeros(len(new)), 'x': np.zeros((len(new), 3)), 'v': np.zeros((len(new), 3))}
+            return
         far = _away(new, s['was']) if turns else new - s['was']
         step = np.linalg.norm(far, axis=1)
-        most = np.maximum(0.2 if turns else 0.06, (2.5 * s['speed'] + (1.0 if turns else 0.3)) * dt)  # radians or metres
+        # Radians or metres. Shaky pictures look like speed, so there is a limit at what a quick throw does: 800 degrees or 6 metres a second.
+        most = np.maximum(0.2 if turns else 0.06, np.minimum(2.5 * s['speed'] + (1.0 if turns else 0.3), 14.0 if turns else 6.0) * dt)
         snap = step > most
-        # What is left of earlier corrections dies away like a door closer: it starts gently and never swings past.
-        # After a picture that came late it goes on from where it was, as nobody saw the part in between.
-        real, dt = dt, min(dt, 1.5 * self.usual)
-        k, x, v = np.exp(-dt / self.TIME), s['x'], s['v']
-        a = v + x / self.TIME
-        x, v = (x + a * dt) * k, (v - a * dt / self.TIME) * k
         if snap.any():
-            left = _away(s['out'], new) if turns else s['out'] - new
-            x[snap], v[snap] = left[snap], 0.0
-        x[np.abs(x).max(1) < 0.002] = 0.0
-        moved = bool(x.any())
-        out = new if not moved else _turned(x, new) if turns else new + x
-        s.update(was=new, out=out, x=x, v=v, speed=s['speed'] + (np.minimum(step, most) / real - s['speed']) * (1 - np.exp(-real / 0.06)))
-        return out, moved
+            left = _away(self._out(s), new) if turns else self._out(s) - new
+            s['x'][snap], s['v'][snap] = left[snap], 0.0
+        s['speed'] = s['speed'] + (np.minimum(step, most) / dt - s['speed']) * (1 - np.exp(-dt / 0.06))
+        s['was'] = new
+
+    @staticmethod
+    def _out(s):
+        return _turned(s['x'], s['was']) if s['turns'] else s['was'] + s['x']
+
+    def _shown(self):
+        m, s = self.m, self.sets.get('bones')
+        self.busy = False
+        bones, joints = m.bones, m.joints
+        if s and self.there and s['x'].any():
+            out, self.busy = self._out(s), True
+            self.local = np.where(self.up[:, None] < 0, out, _times(out[self.up] * (-1, -1, -1, 1), out))
+            bones = {**bones, **{self.names[i]: self.local[i] for i in self.there}}
+        s = self.sets.get(tuple(joints)) if joints is not None else None
+        if s and s['x'].any():
+            joints, self.busy = dict(zip(joints, self._out(s))), True
+        if self.busy:
+            m = copy.copy(m)
+            m.bones, m.joints = bones, joints
+        return m
 
 
 def _times(a, b):

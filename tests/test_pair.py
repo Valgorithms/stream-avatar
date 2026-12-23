@@ -5,6 +5,7 @@ import os
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 import numpy as np
@@ -182,7 +183,7 @@ def test_a_slow_network_is_named():
     assert 'usually 9 ms' in said('Wi-Fi', 'cable') and 'laptop is on Wi-Fi' in said('Wi-Fi', 'cable')
     assert 'laptop and this computer are on Wi-Fi' in said('Wi-Fi', 'Wi-Fi') and 'old switch' in said('cable', 'cable')
     assert 'network' not in said('Wi-Fi', 'cable', 2, 5) and 'network' not in said('Wi-Fi', 'cable', n=3)
-    assert 'came too late' in said('cable', 'cable', 1, 2, late=9)
+    assert 'came too late' in said('cable', 'cable', 1, 2, late=30)
     assert '20%' in said('cable', 'cable', 1, 2, on_battery=True, battery_percent=20)
 
 
@@ -203,6 +204,13 @@ def test_bench_compares_with_and_without_the_lent_chip(tmp_path, port, clip, mon
     t = bench.pair_text(r)
     assert r['with_it']['poses_a_second'] > 5 and r['alone']['poses_a_second'] > 5 and 'laptop lends CPU' in t and 'alone, on' in t
     assert 'from picture to pose' in t and Config()['avatar'] == ''  # your settings are as they were
+
+
+def test_trial_pictures_are_as_large_as_real_ones():
+    import cv2
+    for x in L.trial_pictures().values():
+        n = len(cv2.imencode('.jpg', x, [cv2.IMWRITE_JPEG_QUALITY, 92, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444])[1])
+        assert 12_000 < n < 32_000, n
 
 
 def test_a_one_time_code_leaves_nothing_behind(tmp_path, clip, port, monkeypatch):
@@ -247,3 +255,98 @@ def test_your_own_program_reads_the_pose(main, until):
     assert len(d['bones']) > 15 and d['live']['torso'] > 0.5 and len(d['joints']['head']) == 3 and got[-1]['t'] > got[0]['t']
     assert abs(np.linalg.norm(d['bones']['leftUpperArm']) - 1) < 0.001 and shown['bones']
     assert until(lambda: not main.server.readers, 5)
+
+
+class Silent:
+    """A connection on which nothing comes back until the test says so."""
+
+    def __init__(self):
+        self.sent = []
+
+    def send(self, h, d=b''):
+        self.sent.append(h)
+
+    def priority(self):
+        return 'off'
+
+
+def test_one_slow_moment_costs_one_short_wait():
+    p, pic = Lent(14), np.zeros((256, 256, 3), np.uint8)
+    p.pipe, p.fit, p.trip = Silent(), True, {'pose': 8.0, 'face': 8.0, 'hand': 8.0}
+    t = time.monotonic()
+    with pytest.raises(L.Broken):
+        p.ask('pose', pic)
+    assert time.monotonic() - t < 0.2 and p.fit and p.lost == 1  # it keeps the work
+    for _ in range(20):  # nothing more is sent while the network stands still
+        with pytest.raises(L.Broken):
+            p.ask('pose', pic)
+    assert len(p.pipe.sent) == 1 and p.lost == 1 and p.fit
+    p.heard()
+    with pytest.raises(L.Broken):
+        p.ask('pose', pic)
+    assert len(p.pipe.sent) == 2 and p.fit
+
+
+def test_a_chip_that_stays_silent_or_is_often_late_loses_the_work(clock):
+    p = Lent(14)
+    p.fit, p.since = True, clock['t']
+    p.late()
+    clock['t'] += 1.1
+    p.judge((27, 'x'), Metrics())
+    assert not p.fit and 'stopped answering' in p.why
+    p = Lent(14)
+    p.fit, p.since = True, clock['t']
+    for i in range(6):
+        clock['t'] += 1
+        p.late()
+        p.heard()
+        assert p.fit == (i < 5)
+    assert 'too many' in p.why
+
+
+def test_a_short_gap_every_ten_seconds_is_no_reason_to_give_up(clock):
+    p = Lent(14)
+    p.fit, p.since, p.trip = True, clock['t'], {'pose': 7, 'face': 7}
+    for i in range(60):  # ten minutes; Wi-Fi that looks around for other networks does this
+        p.late()
+        clock['t'] += 0.3
+        p.judge((27, 'x'), Metrics())
+        p.heard()
+        clock['t'] += 9.7
+        p.judge((27, 'x'), Metrics())
+    assert p.fit and p.lost == 60
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='Windows does not show the mark on a connection')
+def test_both_ends_ask_the_network_to_go_first(port, until):
+    import socket
+    from types import SimpleNamespace
+    app = SimpleNamespace(metrics=Metrics(), cfg={'link': {'priority': True, 'screen_mbps': 18}}, on_link_motion=lambda *a: None)
+    s = L.LinkServer(app, port, 'ABCD-EFGH-JKMN', host='127.0.0.1')
+    h = L.Helper('127.0.0.1', port, 'ABCD-EFGH-JKMN', 'laptop')
+    h.role = 'tracker'
+    threading.Thread(target=h.run, daemon=True).start()
+    try:
+        assert until(lambda: s.peers and s.peers[0].there == 'marked', 8)
+        p, tos = s.peers[0], lambda x: x.s.getsockopt(socket.IPPROTO_IP, socket.IP_TOS)
+        assert p.pipe.priority() == 'marked' and tos(p.pipe) == tos(h.pipe) == 160
+        p.pipe.prioritise(False)
+        p.pipe.send({'do': 'priority', 'on': False})
+        assert until(lambda: p.there == 'off', 5) and tos(p.pipe) == tos(h.pipe) == 0
+        assert p.network()['priority_there'] == 'off'
+    finally:
+        h.stop()
+        s.stop()
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='Windows only')
+def test_windows_marks_the_link_or_says_why_not():
+    import socket
+    from streamavatar.priority import Mark, full_speed
+    with socket.create_server(('127.0.0.1', 0)) as srv, socket.create_connection(srv.getsockname()) as c:
+        m = Mark(c)
+        print('mark:', m.on, m.why)
+        assert m.on or m.why
+        m.off()
+        c.sendall(b'still open')
+    assert full_speed()

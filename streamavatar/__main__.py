@@ -319,5 +319,22 @@ def main():
         start(a[1:] if a and a[0] == 'start' else a)
 
 
+def run():
+    """main(), and then out at once. Everything is stopped and saved by then, and a video or model library that still has a
+    thread at work can crash while Python takes it down."""
+    import atexit
+    code = 0
+    try:
+        main()
+    except SystemExit as e:
+        code = e.code if isinstance(e.code, int) else 1 if e.code else 0
+        if isinstance(e.code, str):
+            print(e.code, file=sys.stderr)
+    atexit._run_exitfuncs()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
+
+
 if __name__ == '__main__':
-    main()
+    run()

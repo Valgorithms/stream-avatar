@@ -11,6 +11,10 @@
 - Sudden corrections by a camera are eased in, and a part that leaves the picture eases to its resting pose. Both could snap by 90 degrees before.
 - Hybrid mode learns the length of each arm and leg, and where it starts. Elbows are far closer to the truth.
 - A lent chip is tried out before it gets work, is used only while a whole picture there and back fits, and hands over in the middle of a picture when it goes quiet. The pairing survives restarts. The control page names a slow network and who is on Wi-Fi. `bench --helper` measures it.
+- A lent chip over Wi-Fi: the trial uses pictures as large as real ones (they were nine times too large, so good Wi-Fi was turned down), a short stop of the network costs one short wait and not the lent chip, and opening, running and sending go on side by side. Reading the points from a picture also takes a third of the time, on every chip.
+- `link.priority`: the connection to your other computers is marked as live video, so Wi-Fi can pass it on first. Only this program's own connection, and no setting of the computer is changed. `bench --helper` measures with and without it.
+- Easing goes on at the avatar's own rate, also when a slow computer delivers few camera pictures. Shaky pictures no longer pass for fast movement, which let some corrections through at once.
+- Commands end at once when they are done. One could crash after its work, while Python took the video and model libraries down.
 - Preset and guide for VRChat on one computer with tracking on a laptop's NPU.
 - `/ws/pose` gives every pose to your own programs, with a guide.
 - `bench --helper --code` and `help --once --code` test two computers with a code for that one test, before they are paired.

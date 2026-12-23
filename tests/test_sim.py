@@ -105,6 +105,32 @@ def test_a_late_picture_does_not_undo_the_easing():
     assert max(np.diff(out)) < 40 and out[-1] > 165
 
 
+def test_a_slow_camera_is_eased_at_the_avatars_own_rate():
+    s, out = Settle(), []
+    for i in range(120):  # 60 a second, and a camera picture every tenth of a second only
+        if i % 6 == 0:
+            a = np.radians(0 if i < 60 else 170) / 2
+            m = Motion(i / 60)
+            m.bones = {'leftUpperArm': np.array([0, 0, np.sin(a), np.cos(a)])}
+            m = s(m, i / 60)
+        else:
+            m = s.more(i / 60) or m
+        q = m.bones['leftUpperArm']
+        out.append(np.degrees(2 * np.arctan2(abs(q[2]), q[3])))
+    assert max(np.diff(out)) < 18 and out[84] > 160 and not s.busy and s.more(3.0) is None
+
+
+def test_shaky_pictures_are_not_taken_for_speed():
+    s, out, r = Settle(), [], np.random.default_rng(3)
+    for i in range(400):  # an arm that seems to be somewhere else in every picture
+        a = np.radians(r.uniform(-80, 80)) / 2
+        m = Motion(i / 25)
+        m.bones = {'leftUpperArm': np.array([0, 0, np.sin(a), np.cos(a)])}
+        q = s(m).bones['leftUpperArm']
+        out.append(np.degrees(2 * np.arctan2(q[2], q[3])))
+    assert np.abs(np.diff(out)).max() < 60  # 150 degrees apart at times
+
+
 def test_a_part_that_leaves_eases_away():
     mix, out = Mixer(), []
     for i in range(60):

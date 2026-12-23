@@ -166,6 +166,16 @@ class Hybrid:
                 return
         self.send(m)
 
+    def eased_camera(self, m):
+        """The camera's last pose again, a little further on its way to where a sudden correction put it."""
+        with self.lock:
+            if self.cam is None or m.t < self.cam.t or self.clock() - self.cam_at > 0.4:
+                return
+            self.cam = m
+            if self.active:
+                return
+        self.send(m)
+
     # ---- learning from everything at once
     def _learn(self, m, now):
         A = self.align

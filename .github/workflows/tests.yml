@@ -4,6 +4,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+env:
+  PYTHONFAULTHANDLER: 1  # a crash in a library says where
 permissions:
   contents: read
 jobs:

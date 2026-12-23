@@ -130,19 +130,21 @@ class PoseTracker:
         return b
 
 
+_AROUND = np.arange(-3, 4)
+
+
 def _refine(xy, heat):
     """Nudge each point to the middle of its peak on the model's 64 x 64 heat map."""
-    out = xy.copy()
-    for i in range(xy.shape[0]):
-        cx, cy = int(xy[i, 0] / 4), int(xy[i, 1] / 4)
-        if not (0 <= cx < 64 and 0 <= cy < 64):
-            continue
-        x0, x1, y0, y1 = max(0, cx - 3), min(64, cx + 4), max(0, cy - 3), min(64, cy + 4)
-        p = sigmoid(heat[y0:y1, x0:x1, i])
-        t = p.sum()
-        if p.max() >= 0.5 and t > 0:
-            out[i, 0] = (p.sum(0) @ np.arange(x0, x1)) / t * 4
-            out[i, 1] = (p.sum(1) @ np.arange(y0, y1)) / t * 4
+    out, c = xy.copy(), np.trunc(np.nan_to_num(xy, nan=-9, posinf=-9, neginf=-9) / 4).astype(int)
+    n = np.flatnonzero(((c >= 0) & (c < 64)).all(1))
+    x, y = c[n, :1] + _AROUND, c[n, 1:2] + _AROUND
+    p = heat[np.clip(y, 0, 63)[:, :, None], np.clip(x, 0, 63)[:, None, :], n[:, None, None]]
+    p = sigmoid(p) * ((y >= 0) & (y < 64))[:, :, None] * ((x >= 0) & (x < 64))[:, None, :]
+    t = p.sum((1, 2))
+    ok = p.max((1, 2), initial=0) >= 0.5
+    t = np.maximum(t, 1e-9)
+    out[n[ok], 0] = ((p.sum(1) * x).sum(1) / t * 4)[ok]
+    out[n[ok], 1] = ((p.sum(2) * y).sum(1) / t * 4)[ok]
     return out
 
 

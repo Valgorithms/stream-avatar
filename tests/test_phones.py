@@ -70,7 +70,9 @@ def test_qr_holds_the_link(phones):
 
     import numpy as np
     import segno
-    buf = io.BytesIO()
-    segno.make(phones.link(1), error='m').save(buf, kind='png', scale=8, border=4)
-    text, _, _ = cv2.QRCodeDetector().detectAndDecode(cv2.imdecode(np.frombuffer(buf.getvalue(), np.uint8), 1))
-    assert text == phones.link(1) and phones.qr(1).startswith('<?xml')
+    want, got = phones.link(1), set()
+    for size in (8, 7, 6, 5, 4, 3):  # OpenCV's reader misses about one good code in 300 at any one size; each link here is random
+        buf = io.BytesIO()
+        segno.make(want, error='m').save(buf, kind='png', scale=size, border=4)
+        got.add(cv2.QRCodeDetector().detectAndDecode(cv2.imdecode(np.frombuffer(buf.getvalue(), np.uint8), 1))[0])
+    assert got - {''} == {want} and phones.qr(1).startswith('<?xml')

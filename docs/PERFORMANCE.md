@@ -23,6 +23,24 @@ Core Ultra 9 275HX with an RTX 5070 Laptop card, plugged in, Windows 11, trackin
 
 The app picked the NPU by itself. Moving the tracking from chip to chip while it ran worked each time, and the longest wait for a pose was 81 ms.
 
+### Two computers
+
+The desktop below with the webcam's part, the laptop above lending its NPU. Desktop on a cable, laptop on 6 GHz Wi-Fi, no VRChat, on an earlier version.
+
+| | Picture to pose | Processor of the desktop, share of one core | Its graphics card |
+|---|---|---|---|
+| Laptop joined, but turned down most of the time | 10.3 ms | 35% | 17% |
+| Desktop alone | 10.7 ms | 39% | 13% |
+
+A picture there and back took 30 ms in the trial, and 24 ms were allowed. Three likely reasons: trial pictures nine times as large as real ones, three pictures waiting for each other at the chip, and Wi-Fi that stood still for 0.1 seconds every 10 seconds. On a pretend network of that kind, with stand-ins for the chip:
+
+| | Done on the laptop | A whole picture there and back |
+|---|---|---|
+| Before | 0% | 25 ms, 24 allowed |
+| Now | 97% | 20 to 22 ms |
+
+This has not been measured again on the two real computers. A desktop with a large, idle graphics card is as quick alone; a lent NPU is for when a game needs that card.
+
 ### A desktop with a large graphics card
 
 Core i9-13900KF with an RTX 3080 Ti, Windows 11, busy with other work, tracking 24 pictures a second.

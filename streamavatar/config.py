@@ -28,7 +28,7 @@ DEFAULTS = {
     },
     'osc_in': {'on': False, 'port': 39600},
     'hybrid': {'on': False, 'prefer': {p: 'auto' for p in ('torso', 'head', 'leftArm', 'rightArm', 'legs', 'leftFingers', 'rightFingers')}, 'devices': {}},
-    'link': {'on': False, 'port': 8766, 'code': '', 'screen_mbps': 18.0},
+    'link': {'on': False, 'port': 8766, 'code': '', 'screen_mbps': 18.0, 'priority': True},
     'subtitles': {'on': False, 'input': 'same', 'whisper_folder': '', 'whisper_device': 'CPU', 'words': {}, 'block': [], 'hold_seconds': 0.0, 'say': True, 'save': False,
                   'lines': 2, 'size': 44, 'show_seconds': 4.0, 'position': 'bottom', 'font': '', 'color': '#ffffff', 'back': 'rgba(0,0,0,0.75)',
                   'obs': {'on': False, 'host': '127.0.0.1', 'port': 4455, 'password': ''},

@@ -121,7 +121,7 @@ def test_nothing_readable_on_the_wire(link):
     threading.Thread(target=go, daemon=True).start()
     q = Pipe(socket.create_connection(tap.getsockname()), link.code, False)
     q.send({'role': 'tracker', 'name': 'laptop'})
-    assert q.recv()[0] == {'ok': True}
+    assert q.recv()[0]['ok'] is True
     assert b'laptop' not in seen and b'tracker' not in seen and link.code.encode() not in seen
     q.close()
 
@@ -176,8 +176,9 @@ def test_worker_limit(until):
             self.out.append(h)
     import cv2
     j = cv2.imencode('.jpg', np.zeros((256, 256, 3), np.uint8))[1].tobytes()
+    w.pipe = P()
     for i in range(3):
-        w.q.put((P(), {'id': i, 'model': 'pose'}, j))
-    w.q.put((P(), {'id': 9, 'model': 'nothing'}, j))
+        w.on({'do': 'run', 'id': i, 'model': 'pose'}, j)
+    w.on({'do': 'run', 'id': 9, 'model': 'nothing'}, j)
     until(lambda: len(P.out) >= 4)
     assert [x.get('error') for x in P.out][1:] == ['busy', 'busy', 'unknown model']

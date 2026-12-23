@@ -22,6 +22,7 @@ from .metrics import Metrics
 from .motion import GROUPS, Mixer, Motion, joints_from, relaxed
 from .oscin import OscIn
 from .performer import Performer, idle
+from .priority import full_speed
 from .plugins import PLUGINS, Bus, load as load_plugin
 from .models import home
 from .server import ROOT, Server
@@ -75,6 +76,7 @@ class App:
 
     # ---- start and stop
     def start(self):
+        full_speed()
         self.server = Server(self).start()
         self._outputs()
         self._link()
@@ -460,7 +462,9 @@ class App:
     # ---- motion
     def on_camera(self, m):
         if m is not None:
-            m = self.settle(m)
+            m = self.settle(m, time.monotonic())
+        else:
+            self.settle.forget()
         h = self.hybrid
         h.camera(m) if h else self.on_motion('camera', m)
 
@@ -498,8 +502,15 @@ class App:
     def _step(self):
         osc = self.osc
         with self.cond:
-            self.cond.wait_for(lambda: self.fresh or self._stop, 0.033 if self.lips.on or self.performer.moves or self.performer.raw or self.osc else 0.05 if self.cfg['idle'] else 0.25)
+            self.cond.wait_for(lambda: self.fresh or self._stop, 0.016 if self.settle.busy else 0.033 if self.lips.on or self.performer.moves or self.performer.raw or self.osc else 0.05 if self.cfg['idle'] else 0.25)
             self.fresh = False
+        more = self.settle.more(time.monotonic())
+        if more and self.hybrid:
+            self.hybrid.eased_camera(more)
+        with self.cond:
+            have = self.layers.get('camera')
+            if more and not self.hybrid and have and have[1] and more.t >= have[1].t:
+                self.layers['camera'] = (have[0], more, have[2])
             layers = [(n, p, m, cam) for n, (p, m, cam) in self.layers.items()]
         t, now = time.perf_counter(), time.monotonic()
         if self.cfg['idle']:

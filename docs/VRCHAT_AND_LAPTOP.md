@@ -7,7 +7,7 @@ The desktop has the webcam and runs VRChat, or a world of your own. The laptop o
           VRChat <- pose <- points <----
 ```
 
-Not yet tried with two real computers and VRChat. [What to measure](#what-to-measure-first) is below.
+Tried once on two real computers without VRChat: [the numbers](PERFORMANCE.md#two-computers). Not yet tried with VRChat running. [What to measure](#what-to-measure-first) is below.
 
 ## Set it up once
 
@@ -28,11 +28,14 @@ With a headset on, also tick **Use my headset, controllers and trackers from Ste
 
 - **The laptop is tried out first**, on made-up pictures. It gets the work once a whole picture there and back fits between two camera pictures and isn't much slower than the desktop itself.
 - **It sleeps, leaves or hangs:** the desktop takes over in the middle of the same picture. In tests the avatar waited about 0.1 seconds once, with no bigger movement than usual. The laptop is tried again after 1 second, then less often.
+- **The Wi-Fi stands still for a moment:** the desktop does those pictures itself, and the laptop goes on with the next ones. It loses the work when that lasts longer than a second or happens six times in 10 seconds.
 - **It stays awake** while it works, unless you close the lid. Plug it in.
 
 ## Cable or Wi-Fi
 
 Use a cable for both if you can. If the connection is slow, the control page says so, how slow, and which of the two is on Wi-Fi. Over Wi-Fi, use 5 or 6 GHz and stay close to the router. A download on the same Wi-Fi is the usual cause of short stops.
+
+Both computers mark this connection as live video, so a router with WMM can pass it on before other traffic. That is done for this connection only, needs no administrator, and ends with the program. It helps only while something else uses the same Wi-Fi. Turn it off with `link.priority`.
 
 ## What to measure first
 
@@ -42,7 +45,7 @@ Close Stream Avatar on the desktop, leave `help-main-computer.bat` running on th
 .venv\Scripts\python -m streamavatar bench --helper
 ```
 
-It tracks a test video with the laptop's chip and then without, and shows the time from picture to pose, the load on the desktop, the network, and what to improve. Add `--json file.json` to keep the numbers.
+It tracks a test video with the laptop's chip, once more with `link.priority` off, and then without the laptop. It shows the time from picture to pose, the load on the desktop, the network, and what to improve. Add `--json file.json` to keep the numbers.
 
 To measure before you pair them for good, make up a code of at least 12 letters and digits, and use it on both. It counts for this one test, and nothing is saved:
 

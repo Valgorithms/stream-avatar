@@ -86,6 +86,8 @@ class Simulation:
         return self
 
     def _mixed(self, m):
+        a = self.app
+        self.score.pictured = lambda: 0.0 if a.hybrid and a.hybrid.active else a.settle.t
         self.score.take(m)
         if self.hook:
             self.hook(m)
