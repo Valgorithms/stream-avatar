@@ -117,15 +117,20 @@ def test_an_avatar_with_the_tracking_shapes(until, tmp_path):
                 time.sleep(.03)
             return np.frombuffer(a.hub.frame[4], np.uint8).reshape(180, 320, 4).astype(int)[95:135, 140:180]  # around the mouth, clear of the hair
         differ = lambda x, y: int((np.abs(x - y).max(2) > 25).sum())
+
+        def becomes(want, **face):
+            """On a slow computer, pictures drawn earlier may still be on their way. The right one has to come, and to stay."""
+            until(lambda: differ(want, shot(**face)) < 10, 15)
+            assert differ(want, shot(**face)) < 10
         shot(20)  # everything settles
         shut = shot()
         wide = shot(arkit={'jawOpen': 1})
         assert differ(shut, wide) > 80
-        assert differ(shut, shot()) < 10
-        assert differ(wide, shot(arkit={'jawOpen': 1}, expr={'aa': 1})) < 10  # the vowel does not open it a second time
+        becomes(shut)
+        becomes(wide, arkit={'jawOpen': 1}, expr={'aa': 1})  # the vowel does not open it a second time
         assert differ(shut, shot(expr={'aa': 1})) > 60  # and works by itself, as for a say command
         shot(arkit={'jawOpen': 1})
-        assert differ(shut, shot()) < 10  # nothing sent any more: the mouth must not stay open
+        becomes(shut)  # nothing sent any more: the mouth must not stay open
         a.performer.run('hide J_Bip_C_Head', 'you')
         until(lambda: differ(shut, shot()) > 100, 10)
     finally:
