@@ -19,13 +19,13 @@ jobs:
       - name: A software graphics driver from MSYS2, since this computer has no graphics card
         shell: C:\msys64\usr\bin\bash.exe --login -eo pipefail '{0}'
         env:
-          MSYSTEM: MINGW64
+          MSYSTEM: UCRT64
           CHERE_INVOKING: '1'
         run: |
-          pacman -Sy --noconfirm --needed mingw-w64-x86_64-mesa mingw-w64-x86_64-ntldd
+          pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-mesa mingw-w64-ucrt-x86_64-ntldd
           to=$(cygpath -u "$pythonLocation")
-          for f in opengl32.dll libgallium_wgl.dll; do [ -e /mingw64/bin/$f ] && cp -v /mingw64/bin/$f "$to"; done
-          ntldd -R /mingw64/bin/opengl32.dll /mingw64/bin/libgallium_wgl.dll | tr '\\' '/' | grep -io 'c:/msys64/mingw64/bin/[^ ]*' | sort -u | while read f; do cp -v "$(cygpath -u "$f")" "$to"; done
+          for f in opengl32.dll libgallium_wgl.dll; do [ -e /ucrt64/bin/$f ] && cp -v /ucrt64/bin/$f "$to"; done
+          ntldd -R /ucrt64/bin/opengl32.dll /ucrt64/bin/libgallium_wgl.dll | tr '\\' '/' | grep -io 'c:/msys64/ucrt64/bin/[^ ]*' | sort -u | while read f; do cp -v "$(cygpath -u "$f")" "$to"; done
       - run: |
           python -c "import SpoutGL; r=SpoutGL.SpoutReceiver(); print('opengl', r.createOpenGL())"
           python -m pytest -q -rs --tb=short -W ignore tests/test_app.py -k spout
