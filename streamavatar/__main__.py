@@ -129,9 +129,10 @@ def help_(argv):
     p.add_argument('--device', default='auto', help='auto, NPU, GPU or CPU')
     p.add_argument('--limit', type=int, default=100, help='most percent of the time to spend on it')
     p.add_argument('--model', default='full', choices=('lite', 'full', 'heavy'), help='the body model to load first; the main computer asks for the one it needs')
+    p.add_argument('--once', type=float, nargs='?', const=30, metavar='MINUTES', help='for one test: end when the main computer has gone, or when it doesn\'t turn up in this time (30), and don\'t remember the pairing')
     a = p.parse_args(argv)
     from .link import Worker
-    w = Worker(*_who(a), keep=True, device=a.device, limit=a.limit, size=a.model)
+    w = Worker(*_who(a), keep=not a.once, once=60 * a.once if a.once else None, device=a.device, limit=a.limit, size=a.model)
     print(f'Lending: {w.device}', flush=True)
     _serve(w)
 
@@ -173,6 +174,8 @@ def bench(argv):
     p.add_argument('video', nargs='?', help='a video of a person; left out, the bundled one is used')
     p.add_argument('--quick', action='store_true')
     p.add_argument('--helper', action='store_true', help='on the main computer: compare tracking with and without the chip your other computer lends')
+    p.add_argument('--wait', type=float, default=90, metavar='SECONDS', help='with --helper: how long to wait for the other computer')
+    p.add_argument('--code', help='with --helper: a pairing code for this one test, at least 12 letters and digits. Nothing is saved')
     p.add_argument('--json', metavar='FILE', help='save the numbers too')
     from .bench import main as go
     go(p.parse_args(argv))

@@ -13,6 +13,7 @@
 - A lent chip is tried out before it gets work, is used only while a whole picture there and back fits, and hands over in the middle of a picture when it goes quiet. The pairing survives restarts. The control page names a slow network and who is on Wi-Fi. `bench --helper` measures it.
 - Preset and guide for VRChat on one computer with tracking on a laptop's NPU.
 - `/ws/pose` gives every pose to your own programs, with a guide.
+- `bench --helper --code` and `help --once --code` test two computers with a code for that one test, before they are paired.
 - `bench` shows each model that fails with its full error, tracks on every usable chip, and tries moving between them.
 - Avatars with the 52 face tracking shapes: the mouth no longer freezes in its last shape when the face is lost, and vowels no longer open it a second time.
 - Starting the app twice says so in one line.

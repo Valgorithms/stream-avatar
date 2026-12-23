@@ -477,12 +477,14 @@ def paired():
 class Helper:
     """Base for the programs that join a main computer. Reconnects for as long as it runs.
 
-    Without a host it looks for the main computer, also again when that got a new address. keep: remember the pairing."""
+    Without a host it looks for the main computer, also again when that got a new address. keep: remember the pairing.
+    once: seconds to wait for the main computer; the program ends when that has gone again."""
     role = 'worker'
 
-    def __init__(self, host, port, code, name=None, keep=False):
+    def __init__(self, host, port, code, name=None, keep=False, once=None):
         self.host, self.port, self.code, self.name = host, port or 8766, code, name or socket.gethostname()
         self.pipe, self._stop, self.state, self.look, self.keep, self.last = None, False, 'starting', not host, keep, None
+        self.once = once
         old = paired() if self.look else None
         if old and clean(old['code']) == clean(code):
             self.host, self.port = old['host'], old['port']
@@ -510,7 +512,7 @@ class Helper:
             pass
 
     def run(self):
-        wait = 0.5
+        wait, start = 0.5, time.monotonic()
         while not self._stop:
             in_ = False
             try:
@@ -548,6 +550,9 @@ class Helper:
                 if in_:
                     stay_awake(False)
                 self.left()
+            if self.once and (in_ or time.monotonic() - start > self.once):
+                print('The test is over.' if in_ else 'The main computer did not turn up.', flush=True)
+                return
             end = time.monotonic() + wait
             while time.monotonic() < end and not self._stop:
                 time.sleep(0.05)

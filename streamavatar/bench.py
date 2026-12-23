@@ -137,17 +137,22 @@ def free():
         return s.getsockname()[1]
 
 
-def pair(clip=None, seconds=15, wait=90):
-    """On the main computer: track a video with the chip another computer lends, then without it, and compare."""
+def pair(clip=None, seconds=15, wait=90, code=None):
+    """On the main computer: track a video with the chip another computer lends, then without it, and compare.
+
+    code: a pairing code for this test only. Nothing is saved, and a real pairing stays as it is."""
     import psutil
 
     from .config import Config
     from .engine import App
     from .governor import Meter
+    from .link import clean
     c = Config()
-    if not c['link']['code']:
+    if code and len(clean(code)) < 12:
+        raise RuntimeError('A code for one test has at least 12 letters and digits.')
+    if not code and not c['link']['code']:
         raise RuntimeError('No computer is paired yet. Start the app, tick "Let my other computers join", and pair the laptop once.')
-    c.change({'sources': [{'input': clip or CLIP}], 'avatar': 'off', 'auto_setup': False, 'port': free(), 'link': {'on': True}, 'phones': {'on': False}, 'chat': {'on': False}, 'osc_in': {'on': False},
+    c.change({'sources': [{'input': clip or CLIP}], 'avatar': 'off', 'auto_setup': False, 'port': free(), 'link': {'on': True, **({'code': code} if code else {})}, 'phones': {'on': False}, 'chat': {'on': False}, 'osc_in': {'on': False},
               'outputs': {k: {'on': False} for k in c['outputs']}}, save=False)
     a = App(c).start()
     if not a.link:
@@ -166,7 +171,7 @@ def pair(clip=None, seconds=15, wait=90):
         return {'poses_a_second': round((a.metrics.counts.get('poses', 0) - n) / w, 1), 'picture_to_pose_ms': k.get('camera to pose', {}), 'cpu_percent_of_one_core': round(100 * (sum(me.cpu_times()[:2]) - cpu) / w, 1),
                 'graphics_percent': round(sum(gpu) / len(gpu), 1) if gpu else None}
     try:
-        print('Waiting for the other computer. Start help-main-computer.bat there.', flush=True)
+        print(f'Waiting up to {wait:g} seconds for the other computer. ' + ('Start `python -m streamavatar help --once --code` there, with the same code.' if code else 'Start help-main-computer.bat there.'), flush=True)
         end = time.monotonic() + wait
         while not (a.metrics.counts.get('poses', 0) > 30 and any(p.role == 'worker' and p.whole() for p in a.link.peers)):
             if time.monotonic() > end:
@@ -203,7 +208,7 @@ def pair_text(r):
 def main(a):
     if a.helper:
         try:
-            r = pair(a.video)
+            r = pair(a.video, wait=a.wait, code=a.code)
         except RuntimeError as e:
             sys.exit(str(e))
         print(pair_text(r))

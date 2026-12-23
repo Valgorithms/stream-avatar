@@ -3,6 +3,7 @@ import asyncio
 import json
 import os
 import socket
+import subprocess
 import sys
 import time
 
@@ -10,7 +11,7 @@ import numpy as np
 import pytest
 
 from pair import helper, main_app, steps
-from streamavatar import link as L
+from streamavatar import link as L, models
 from streamavatar.diagnose import findings
 from streamavatar.config import DEFAULTS
 from streamavatar.metrics import Metrics
@@ -202,6 +203,25 @@ def test_bench_compares_with_and_without_the_lent_chip(tmp_path, port, clip, mon
     t = bench.pair_text(r)
     assert r['with_it']['poses_a_second'] > 5 and r['alone']['poses_a_second'] > 5 and 'laptop lends CPU' in t and 'alone, on' in t
     assert 'from picture to pose' in t and Config()['avatar'] == ''  # your settings are as they were
+
+
+def test_a_one_time_code_leaves_nothing_behind(tmp_path, clip, port, monkeypatch):
+    from streamavatar import bench, choose
+    from streamavatar.config import Config
+    os.symlink(os.path.join(models.root(), 'models'), tmp_path / 'models', True)
+    monkeypatch.setenv('STREAMAVATAR_HOME', str(tmp_path))
+    monkeypatch.setattr(choose.Chips, 'lend_room', lambda *a: (400, 'this is a test'))
+    with pytest.raises(RuntimeError, match='12'):
+        bench.pair(clip, 1, code='SHORT')
+    Config().change({'link': {'port': port}, 'tracking': {'track_fps': 12}})
+    p = subprocess.Popen([sys.executable, '-m', 'streamavatar', 'help', '--host', '127.0.0.1', '--port', str(port), '--code', 'TEST-ABCD-EFGH', '--name', 'laptop', '--device', 'CPU', '--once', '2'], stdout=subprocess.PIPE, text=True)
+    try:
+        r = bench.pair(clip, 3, 60, code='TEST-ABCD-EFGH')
+        assert r['with_it']['poses_a_second'] > 5 and r['other_computer']['name'] == 'laptop'
+        assert p.wait(20) == 0 and 'The test is over.' in p.stdout.read()  # ends by itself
+    finally:
+        p.kill()
+    assert not (tmp_path / 'paired.json').exists() and not Config()['link']['code'] and not Config()['link']['on']
 
 
 def test_a_program_may_not_let_other_computers_in(main):

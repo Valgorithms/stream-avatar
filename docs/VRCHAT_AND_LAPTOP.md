@@ -43,3 +43,10 @@ Close Stream Avatar on the desktop, leave `help-main-computer.bat` running on th
 ```
 
 It tracks a test video with the laptop's chip and then without, and shows the time from picture to pose, the load on the desktop, the network, and what to improve. Add `--json file.json` to keep the numbers.
+
+To measure before you pair them for good, make up a code of at least 12 letters and digits, and use it on both. It counts for this one test, and nothing is saved:
+
+```
+laptop:   .venv\Scripts\python -m streamavatar help --once --code YOUR-TEST-CODE
+desktop:  .venv\Scripts\python -m streamavatar bench --helper --wait 600 --code YOUR-TEST-CODE
+```
