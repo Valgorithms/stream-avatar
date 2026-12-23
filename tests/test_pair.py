@@ -108,7 +108,7 @@ class Lent(L.Peer):
 
     def probe(self, size='full'):
         self.tries += 1
-        self.trip = {'pose': self.ms / 2, 'face': self.ms / 2} if self.ms else {}
+        self.trip = {'pose': self.ms / 2, 'face': self.ms} if self.ms else {}
         return bool(self.ms)
 
 
@@ -132,9 +132,11 @@ def test_a_lent_chip_is_used_only_while_the_whole_trip_fits(clock):
             p.judge(room, M)
     go(1)
     assert p.fit
-    p.trip['pose'], p.ms = 60, 67  # the Wi-Fi gets slow
+    p.trip['face'], p.ms = 67, 67  # the Wi-Fi gets slow
     go(1)
-    assert p.fit
+    assert p.fit and not p.light
+    go(2)
+    assert p.fit and p.light  # first with one hand less in each picture
     go(3)
     assert not p.fit and '67 ms there and back' in p.why and '27 ms' in p.why
     n = p.tries
@@ -146,6 +148,72 @@ def test_a_lent_chip_is_used_only_while_the_whole_trip_fits(clock):
     go(1, (0, "this computer's own NPU does the work"))
     go(2, (0, "this computer's own NPU does the work"))
     assert not p.fit and 'own NPU' in p.why
+
+
+def test_hands_take_turns_on_a_slower_network_and_come_back(clock):
+    M, p, room = Metrics(), Lent(20), (24, '30 pictures a second leave 24 ms for it')
+
+    def go(seconds):
+        for _ in range(seconds):
+            clock['t'] += 1
+            p.judge(room, M)
+    go(1)
+    p.work['hand'] = 3.0
+    for _ in range(200):
+        p.took(30)
+    go(3)
+    assert p.fit and p.light and 'hands_take_turns' in p.lending()
+    for _ in range(200):
+        p.took(22)
+    go(70)
+    assert p.fit and p.light  # fits, but not with both hands
+    for _ in range(200):
+        p.took(12)
+    go(2)
+    assert p.fit and not p.light
+
+
+def test_face_and_hands_go_along_with_the_body(clip):
+    """Sending all parts at once must not change what comes out, and a lost hand must still be found."""
+    import av
+    from types import SimpleNamespace as N
+    from streamavatar.sources import Picture
+    from streamavatar.tracker import Tracker
+
+    class Near:  # answers like another computer, with this one's models
+        light, name, trip = False, 'laptop', {'pose': 1.0, 'face': 1.0, 'hand': 1.0}
+
+        def __init__(self):
+            self.now, self.most, self.t = 0, 0, None
+
+        def ask(self, kind, crop, size):
+            self.now += 1
+            self.most = max(self.most, self.now)
+            time.sleep(0.004)
+            r = {'pose': self.t.pose.marks, 'face': self.t.face.marks, 'hand': self.t.hands['left'].model}[kind].local.picture(crop)
+            self.now -= 1
+            return [np.array(x) for x in r]
+
+        def took(self, ms):
+            pass
+    with av.open(clip) as c:
+        frames = [f.to_ndarray(format='rgb24') for _, f in zip(range(40), c.decode(video=0))]
+    said, most = [], []
+    for near in (None, Near()):
+        cfg = {**DEFAULTS['tracking'], 'device': 'CPU', 'fov': 60, 'tilt': 0, 'skip_still': False}
+        t = Tracker(N(wait=lambda n, s: None), cfg, Metrics(), None, 'cam', None, (lambda kind, near=near: near))
+        if near:
+            near.t = t
+        t.next_find = 0
+        said.append([t.step(N(image=Picture(f), t=i / 24, n=i)) for i, f in enumerate(frames)])
+        most.append(near.most if near else 0)
+        t.pool.shutdown()
+    pairs = [(a, b) for a, b in zip(*said) if a and b]
+    assert len(pairs) > 30 and most[1] >= 3
+    for a, b in pairs:
+        assert a.bones.keys() == b.bones.keys()
+        for k in a.bones:
+            assert abs(float(np.dot(a.bones[k], b.bones[k]))) > 0.9999, k
 
 
 def test_a_lent_npu_comes_before_a_quicker_graphics_chip():
@@ -195,7 +263,7 @@ def test_bench_compares_with_and_without_the_lent_chip(tmp_path, port, clip, mon
     with pytest.raises(RuntimeError, match='paired'):
         bench.pair(clip, 1)
     Config().change({'link': {'port': port, 'code': 'ABCD-EFGH-JKMN'}, 'tracking': {'track_fps': 12}})
-    monkeypatch.setattr(choose.Chips, 'lend_room', lambda *a: (400, 'this is a test'))
+    monkeypatch.setattr(choose.Chips, 'lend_room', lambda *a, **k: (400, 'this is a test'))
     p = helper(str(tmp_path), port, 'ABCD-EFGH-JKMN')
     try:
         r = bench.pair(clip, 3, 40)
@@ -213,6 +281,19 @@ def test_trial_pictures_are_as_large_as_real_ones():
         assert 12_000 < n < 32_000, n
 
 
+def test_wifi_that_got_slower_is_named(tmp_path, monkeypatch):
+    monkeypatch.setattr(models, 'root', lambda: str(tmp_path))
+    f = lambda mbit, kind='Wi-Fi': L.remembered({'kind': kind, 'mbit': mbit})
+    assert f(2402)['best_mbit'] == 2402 and f(1201)['best_mbit'] == 2402 and 'best_mbit' not in f(1000, 'cable')
+    p = Lent(14)
+    p.pipe = type('P', (Silent,), {'sent': 0, 'received': 0, 'send': None})()
+    p.pipe.sent = 0
+    for now, says in ((1201, True), (2161, False)):
+        p.info['line'] = f(now)
+        said = ' '.join(x['problem'] for x in findings({'cameras': [], 'timings_ms': {}, 'chip': {}, 'other_computers': [p.status()], 'outputs': [], 'renderer': {'connected': True}}, DEFAULTS))
+        assert ('slower than before' in said) == says
+
+
 def test_every_network_hears_where_the_main_computer_is(monkeypatch):
     import psutil
     from types import SimpleNamespace as N
@@ -228,7 +309,7 @@ def test_a_one_time_code_leaves_nothing_behind(tmp_path, clip, port, monkeypatch
     from streamavatar.config import Config
     os.symlink(os.path.join(models.root(), 'models'), tmp_path / 'models', True)
     monkeypatch.setenv('STREAMAVATAR_HOME', str(tmp_path))
-    monkeypatch.setattr(choose.Chips, 'lend_room', lambda *a: (400, 'this is a test'))
+    monkeypatch.setattr(choose.Chips, 'lend_room', lambda *a, **k: (400, 'this is a test'))
     with pytest.raises(RuntimeError, match='12'):
         bench.pair(clip, 1, code='SHORT')
     Config().change({'link': {'port': port}, 'tracking': {'track_fps': 12}})

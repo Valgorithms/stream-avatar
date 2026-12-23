@@ -551,7 +551,10 @@ class Hybrid:
         calm['hips'] = B.turn_y(self.yaw)
         kc = self.cam_w if cam is not None else 0.0
         seen_bones = self._smooth(cam.bones, dt) if cam is not None else {}
-        bones = {b: (Q.slerp(q, seen_bones.get(b, q), kc) if 0 < kc < 1 else seen_bones.get(b, q) if kc else q) for b, q in calm.items()}
+        bones = dict(calm)
+        for b, (q, there) in seen_bones.items() if kc else ():
+            if b in calm:
+                bones[b] = q if kc * there == 1 else Q.slerp(calm[b], q, kc * there)
         k = self.align.scale
         stand = body.standing()
         cam_hips = cam.joints['hips'] * k if cam is not None and cam.joints is not None else np.array([0.0, stand, 0.0])
@@ -661,16 +664,20 @@ class Hybrid:
 
     def _smooth(self, bones, dt):
         """The camera's newest pose, eased in over about one of its pictures. Devices are much quicker, and next to them its steps would show."""
-        names = tuple(bones)
-        new = np.array([bones[b] for b in names])
-        if self.eased is None or self.eased[0] != names:
-            self.eased = names, new
-        old = self.eased[1]
-        new = np.where((new * old).sum(1, keepdims=True) < 0, -new, new)
-        now = old + (new - old) * (1 - np.exp(-dt / 0.025))
+        names = tuple(dict.fromkeys((*(self.eased[0] if self.eased else ()), *bones)))
+        old = dict(zip(self.eased[0], zip(self.eased[1], self.eased[2]))) if self.eased else {}
+        there = np.array([b in bones for b in names], float)
+        # A part that the camera loses or finds again changes over within about a quarter of a second.
+        w = np.array([old[b][1] if b in old else 1.0 if not old else 0.0 for b in names])
+        w += (there - w) * (1 - np.exp(-dt / 0.08))
+        w = np.where(np.abs(there - w) < 0.004, there, w)
+        was = np.array([old[b][0] if b in old and old[b][1] > 0.01 else bones.get(b, old[b][0] if b in old else Q.ID) for b in names])
+        new = np.array([bones[b] if b in bones else x for b, x in zip(names, was)])
+        new = np.where((new * was).sum(1, keepdims=True) < 0, -new, new)
+        now = was + (new - was) * (1 - np.exp(-dt / 0.025))
         now /= np.linalg.norm(now, axis=1, keepdims=True)
-        self.eased = names, now
-        return dict(zip(names, now))
+        self.eased = names, now, w
+        return {b: (q, float(x)) for b, q, x in zip(names, now, w)}
 
     def _root(self, m, hips, stand, sure, kc, cam):
         """Moving about, in hip heights from where you started."""

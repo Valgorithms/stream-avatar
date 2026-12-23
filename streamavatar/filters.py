@@ -98,7 +98,8 @@ class Settle:
 
     def forget(self):
         """Nobody is there any more."""
-        self.m, self.busy = None, False
+        with self.lock:
+            self.m, self.busy = None, False
 
     def _on(self, now):
         """What is left of earlier corrections dies away like a door closer: it starts gently and never swings past."""

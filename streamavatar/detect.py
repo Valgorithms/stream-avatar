@@ -148,17 +148,53 @@ def _refine(xy, heat):
     return out
 
 
+class Ahead:
+    """Starts on a cut-out before the body is known, at the place where the part was in the last picture. With a chip on another
+    computer, body, face and hands then share one trip there and back. If the part turns out to be elsewhere, it is done again."""
+    guess = None
+
+    def ahead(self, pic, enhance, pool):
+        roi = self.roi
+        if roi is None:
+            return
+        crop = self._cut(pic, roi)
+        old = self._old(crop)
+        self.guess = pic, roi, crop, None if old else pool.submit(self._model().picture, enhance(crop) if enhance else crop)
+
+    def _old(self, crop):
+        return False
+
+    def _take(self, pic, roi):
+        """(cut-out, function that gives the model's answer)"""
+        g, self.guess = self.guess, None
+        if g and g[0] is pic and g[1] is roi:
+            return g[2], g[3].result if g[3] else None
+        if g and g[3]:
+            g[3].cancel()
+        return self._cut(pic, roi), None
+
+
 class Hand:
     __slots__ = ('pix', 'world', 'score', 'roi')
 
 
-class HandTracker:
+class HandTracker(Ahead):
     """Follows one hand. The first cut-out comes from the body's wrist, so no separate hand finder is needed."""
 
     def __init__(self, side, model):
         self.side, self.model, self.roi, self.runs = side, model, None, 0
         self.last, self.small, self.reused = None, None, 0
         self.i = (15, 19, 17) if side == 'left' else (16, 20, 18)
+
+    def _model(self):
+        return self.model
+
+    def _cut(self, pic, roi):
+        return pic.cut(roi.matrix(224), (224, 224))
+
+    def _old(self, crop):
+        """A hand that looks just as it did keeps its fingers; only its place is taken from the body."""
+        return self.last is not None and self.reused < 5 and float(cv2.absdiff(cv2.resize(crop[:, :, 1], (28, 28), interpolation=cv2.INTER_AREA), self.small).mean()) < 1.6
 
     def seed(self, body):
         w, ix, pk = (body.pix[i, :2] for i in self.i)
@@ -182,16 +218,12 @@ class HandTracker:
         roi = self.roi or seed
         self.runs += 1
         m = roi.matrix(224)
-        crop = pic.cut(m, (224, 224))
-        # A hand that looks just as it did keeps its fingers; only its place is taken from the body.
-        small = cv2.resize(crop[:, :, 1], (28, 28), interpolation=cv2.INTER_AREA)
-        if self.last is not None and self.reused < 5 and self.roi is not None and float(cv2.absdiff(small, self.small).mean()) < 1.6:
+        crop, answer = self._take(pic, roi)
+        if answer is None and self.roi is not None and self._old(crop):
             self.reused += 1
             return self.last
-        self.small, self.reused = small, 0
-        if enhance:
-            crop = enhance(crop)
-        lm, flag, _, world = self.model.picture(crop)
+        self.small, self.reused = cv2.resize(crop[:, :, 1], (28, 28), interpolation=cv2.INTER_AREA), 0
+        lm, flag, _, world = answer() if answer else self.model.picture(enhance(crop) if enhance else crop)
         score = float(flag.ravel()[0])
         if score < 0.5:
             self.roi = self.last = None
@@ -219,11 +251,17 @@ class Face:
     __slots__ = ('pix', 'shapes', 'score', 'roi', 'size')
 
 
-class FaceTracker:
+class FaceTracker(Ahead):
     def __init__(self, device='CPU', threads=1):
         self.marks = Model(models.path('face', 'face_landmarks_detector.tflite'), None, device, threads)
         self.shapes = Model(models.path('face', 'face_blendshapes.tflite'), None, 'CPU', 1)  # tiny: moving it to a GPU costs more than it saves
         self.roi, self.runs = None, 0
+
+    def _model(self):
+        return self.marks
+
+    def _cut(self, pic, roi):
+        return pic.cut(roi.matrix(256), (256, 256))
 
     @staticmethod
     def seed(body):
@@ -246,10 +284,8 @@ class FaceTracker:
         roi = self.roi or seed
         self.runs += 1
         m = roi.matrix(256)
-        crop = pic.cut(m, (256, 256))
-        if enhance:
-            crop = enhance(crop)
-        out = self.marks.picture(crop)
+        crop, answer = self._take(pic, roi)
+        out = answer() if answer else self.marks.picture(enhance(crop) if enhance else crop)
         lm = next(o for o in out if o.size == 1434).reshape(478, 3)
         score = float(sigmoid(next(o for o in out if o.ndim == 4 and o.size == 1).ravel()[0]))
         if score < 0.5:

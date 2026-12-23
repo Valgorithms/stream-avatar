@@ -175,6 +175,26 @@ def line(sock):
     return {'kind': 'unknown', 'mbit': 0}
 
 
+def remembered(now):
+    """line() with the quickest this computer's Wi-Fi has been, kept between starts. Laptops slip from 6 GHz to the slower 5 GHz."""
+    if now['kind'] != 'Wi-Fi' or not now['mbit']:
+        return now
+    p, best = os.path.join(models.root(), 'wifi.json'), 0
+    try:
+        with open(p, encoding='utf-8') as f:
+            best = int(json.load(f)['best_mbit'])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    if now['mbit'] > best:
+        best = now['mbit']
+        try:
+            with open(p, 'w', encoding='utf-8') as f:
+                json.dump({'best_mbit': best}, f)
+        except OSError:
+            pass
+    return {**now, 'best_mbit': best}
+
+
 def middle(v, at=0.5):
     v = sorted(v)
     return v[min(len(v) - 1, int(len(v) * at))] if v else 0.0
@@ -209,12 +229,17 @@ class Peer:
         self.fit, self.why, self.probe_at, self.fails, self.over, self.since = False, 'it is being tried out', 0.0, 0, None, 0.0
         self.pings, self.drops, self.power, self.line = deque(maxlen=60), deque(maxlen=50), None, line(pipe.s) if hasattr(pipe, 's') else {}
         self.lends = info.get('lends') or {}
+        self.span, self.light, self.changed = None, False, 0.0
         self.stuck, self.done, self.net, self.there = None, Counter(), deque(maxlen=2000), 'unknown'
 
     def whole(self):
-        """Milliseconds for one picture there and back: the body, then face and hands side by side. None before it was tried."""
-        t = self.trip
-        return t['pose'] + max(t.get('face', 0), t.get('hand', 0)) if 'pose' in t else None
+        """Milliseconds for one picture there and back: body, face and hands together. None before it was tried."""
+        return self.span if self.span is not None else max(self.trip.values()) if 'pose' in self.trip else None
+
+    def took(self, ms):
+        """The tracker says how long a whole picture really took."""
+        if self.fit:
+            self.span = ms if self.span is None else self.span * 0.95 + min(ms, 200) * 0.05
 
     def heard(self):
         """Anything that arrives shows that the network has caught up, since everything stays in order."""
@@ -235,22 +260,23 @@ class Peer:
 
     def drop(self, why):
         """Take the work back. The chip is tried again soon, and later each time that fails."""
-        self.fit, self.why, self.over = False, why, None
+        self.fit, self.why, self.over, self.span = False, why, None, None
         self.fails += 1
         self.probe_at = time.monotonic() + min(30, 2 ** (self.fails - 1))
 
     def probe(self, size='full'):
         """Try the chip on made-up cut-outs, while real tracking stays here."""
         pic = trial_pictures()
-        got = {k: [] for k in pic}
+        got, all_ = {k: [] for k in pic}, []
         for i in range(6):  # the first ones may wait for the chip to wake up, so the middle counts
-            got['pose'].append(self._timed('pose', pic['pose'], size))
-            ts = [threading.Thread(target=lambda k: got[k].append(self._timed(k, pic[k], size)), args=(k,)) for k in ('face', 'hand', 'hand')]
-            [t.start() for t in ts]
-            [t.join() for t in ts]
+            ts = [threading.Thread(target=lambda k: got[k].append(self._timed(k, pic[k], size)), args=(k,)) for k in ('pose', 'face', 'hand', *(() if self.light else ('hand',)))]
+            t = time.monotonic()
+            [x.start() for x in ts]
+            [x.join() for x in ts]
+            all_.append((time.monotonic() - t) * 1000)
         if any(x is None for v in got.values() for x in v[len(v) // 3:]):
             return False
-        self.trip = {k: middle([x for x in v if x is not None]) for k, v in got.items()}
+        self.trip, self.span = {k: middle([x for x in v if x is not None]) for k, v in got.items()}, middle(all_[2:])
         return True
 
     def _timed(self, kind, pic, size):
@@ -268,12 +294,17 @@ class Peer:
             self.late()
         if self.fit:
             w = self.whole()
+            if self.light and now - self.changed > 60 and w + 1.5 * self.work.get('hand', 3) < most * 0.85:
+                self.light, self.changed = False, now
             if w <= most * 1.15:
                 self.over = None
                 if self.fails and now - self.since > 60:
                     self.fails = 0
                 return
             self.over = now if self.over is None else self.over
+            if now - self.over >= 2 and not self.light and most > 0:  # first try with one hand less in each picture
+                self.light, self.changed, self.over = True, now, None
+                return
             if now - self.over >= 2 or most <= 0:
                 self.drop(reason if most <= 0 else f'a picture takes {w:.0f} ms there and back, and {reason}')
                 metrics.event('info', f'Tracking moved back from {self.name}: {self.why}.')
@@ -283,7 +314,12 @@ class Peer:
         if most <= 0:
             self.why = reason
             return
-        if not self.probe(size):
+        self.light = False
+        ok = self.probe(size)
+        if ok and most < self.whole() <= 1.35 * most:  # one hand less saves no more than that
+            self.light, self.changed = True, now
+            ok = self.probe(size)
+        if not ok:
             was, seen = self.why, self.fails
             self.drop('it does not answer in time')
             if was != self.why or not seen:
@@ -342,13 +378,13 @@ class Peer:
         v = [x * 1000 for x in self.pings]
         lately = [t for t in self.drops if time.monotonic() - t < 300]
         return {'best_ms': round(min(v, default=0), 1), 'usual_ms': round(middle(v), 1), 'often_ms': round(middle(v, 0.95), 1), 'measured': len(v), 'late_answers_in_5_minutes': len(lately), 'priority_here': self.pipe.priority() if self.pipe else 'off', 'priority_there': self.there,
-                'here': self.line.get('kind', 'unknown'), 'there': (self.info.get('line') or {}).get('kind', 'unknown'), 'mbit_here': self.line.get('mbit', 0), 'mbit_there': (self.info.get('line') or {}).get('mbit', 0)}
+                'here': self.line.get('kind', 'unknown'), 'there': (self.info.get('line') or {}).get('kind', 'unknown'), 'mbit_here': self.line.get('mbit', 0), 'mbit_there': (self.info.get('line') or {}).get('mbit', 0), 'best_mbit_there': (self.info.get('line') or {}).get('best_mbit', 0)}
 
     def lending(self):
         if self.role != 'worker':
             return {}
         w = self.whole()
-        return {'lends': {k: self.lends.get(k) for k in ('kind', 'name')}, 'in_use': self.fit, 'why_not': self.why, 'whole_picture_ms': round(w, 1) if w else None, 'chip_ms': {k: round(v, 1) for k, v in self.work.items()},
+        return {'lends': {k: self.lends.get(k) for k in ('kind', 'name')}, 'in_use': self.fit, 'why_not': self.why, 'whole_picture_ms': round(w, 1) if w else None, 'hands_take_turns': self.light, 'chip_ms': {k: round(v, 1) for k, v in self.work.items()},
                 'on_battery': (self.power or {}).get('on_battery'), 'battery_percent': (self.power or {}).get('percent')}
 
     def status(self):
@@ -574,7 +610,7 @@ class Helper:
             self.host, self.port = old['host'], old['port']
 
     def hello(self):
-        return {'role': self.role, 'name': self.name, 'hardware': hardware(), 'line': line(self.pipe.s)}
+        return {'role': self.role, 'name': self.name, 'hardware': hardware(), 'line': remembered(line(self.pipe.s))}
 
     def _find(self):
         f = find(2.5)

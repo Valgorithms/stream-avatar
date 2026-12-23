@@ -322,7 +322,7 @@ class Chips:
         return self._move(t, c['device'], {'speed': f'{old} can\'t keep up with {self.fps:g} pictures a second', 'delay': f'the delay on {old} was over your limit', 'graphics': f'{old} is needed for other work',
                                            'processor': 'it needs less of the processor'}[why], now)
 
-    def lend_room(self, delay=None, limit=0):
+    def lend_room(self, delay=None, limit=0, fps=None):
         """For a chip lent by another computer: the most milliseconds a whole picture may take there and back, and why not more.
 
         It may be somewhat slower than this computer, since it leaves this one free for the avatar and a game."""
@@ -331,12 +331,13 @@ class Chips:
             c = check_cpu()
         if c['kind'] == 'NPU' and share(c, self.fps, self.cameras) <= 0.9 and self.home not in self.bad:
             return 0, "this computer's own NPU does the work"
-        frame, here = 900 / self.fps - OVERHEAD, c['picture_ms']
+        fps = max(10, min(self.fps, fps or self.fps))  # a camera that sends fewer pictures leaves more time for each
+        frame, here = 900 / fps - OVERHEAD, c['picture_ms']
         if limit and delay and delay > limit and here < frame:
             return here, f'the delay is over your limit, while this computer needs {here:.0f} ms'
         if here + 20 < frame:
             return here + 20, f'this computer needs only {here:.0f} ms'
-        return frame, f'{self.fps:g} pictures a second leave {frame:.0f} ms for it'
+        return frame, f'{fps:.0f} pictures a second leave {frame:.0f} ms for it'
 
     def status(self):
         now = [t.device for t in self.trackers] or [self.home]

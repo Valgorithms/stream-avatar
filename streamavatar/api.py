@@ -252,7 +252,7 @@ op('simulate', 'settings', 'Run the whole app on a pretend person, webcam, heads
    scene=('string', True, 'The situation. See "scenes".', tuple(SCENES)), seconds=('number', False, 'How long. 0 runs until "simulate_stop".'), camera=('object', False, 'Faults for the pretend camera, as listed in "scenes".'),
    devices=('object', False, 'Other pretend devices: where each is worn, and vive for a real tracker or virtual desktop for a guessed one.'), while_streaming=('boolean', False, 'Go ahead although OBS is receiving the avatar.'))(_simulate)
 op('simulate_event', 'settings', 'Let something happen in the running simulation.', {'what': 'put_down', 'who': 'leftHand'}, what=('string', True, 'What happens.', EVENTS), who=('string', False, 'Where the device is worn, or sim:front or sim:side for a camera.'),
-   value=('string', False, 'For laptop: cable, good_wifi, poor_wifi, terrible_wifi, cut, plug_in, sleep or wake. For slip, drift, shake and battery: a number.'), camera=('object', False, 'For camera: its new faults.'))(_happen)
+   value=('string', False, 'For laptop: cable, good_wifi, wifi_6ghz, wifi_5ghz, poor_wifi, terrible_wifi, cut, plug_in, sleep or wake. For slip, drift, shake and battery: a number.'), camera=('object', False, 'For camera: its new faults.'))(_happen)
 op('simulate_stop', 'settings', 'End the simulation, put the settings back, and give its result.')(lambda app, d: {'last': _running(app).stop()})
 op('undo_settings', 'settings', 'Put back what a program\'s last settings change replaced.')(lambda app, d: _undo(app))
 op('recenter', 'settings', 'Take the next moment as standing in the middle, looking ahead, face at rest.')(lambda app, d: app.action({'do': 'recenter'}))

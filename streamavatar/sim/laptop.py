@@ -15,7 +15,9 @@ from .. import models
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # one way: usual ms, spread, share of messages that hang, how long they hang
-NETS = {'cable': (0.3, 0.1, 0, 0), 'good_wifi': (1.5, 0.7, 0.002, 25), 'poor_wifi': (6, 5, 0.03, 90), 'terrible_wifi': (25, 20, 0.1, 300)}
+# wifi_6ghz and wifi_5ghz are set to what two real computers measured, see docs/PERFORMANCE.md
+NETS = {'cable': (0.3, 0.1, 0, 0), 'good_wifi': (1.5, 0.7, 0.002, 25), 'wifi_6ghz': (1.7, 0.4, 0.001, 100), 'wifi_5ghz': (3.9, 1.2, 0.001, 100),
+        'poor_wifi': (6, 5, 0.03, 90), 'terrible_wifi': (25, 20, 0.1, 300)}
 
 
 class Net:

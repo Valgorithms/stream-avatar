@@ -403,7 +403,7 @@ Let something happen in the running simulation.
 |---|---|---|---|
 | `what` | string | yes | What happens. One of: `camera`, `unplug`, `plug_in`, `steamvr_quits`, `steamvr_starts`, `laptop`, `join`, `leave`, `put_down`, `pick_up`, `sleep`, `wake`, `lose`, `find`, `slip`, `drift`, `no_drift`, `shake`, `battery`, `hands`, `controllers`. |
 | `who` | string | no | Where the device is worn, or sim:front or sim:side for a camera. |
-| `value` | string | no | For laptop: cable, good_wifi, poor_wifi, terrible_wifi, cut, plug_in, sleep or wake. For slip, drift, shake and battery: a number. |
+| `value` | string | no | For laptop: cable, good_wifi, wifi_6ghz, wifi_5ghz, poor_wifi, terrible_wifi, cut, plug_in, sleep or wake. For slip, drift, shake and battery: a number. |
 | `camera` | object | no | For camera: its new faults. |
 
 ```json

@@ -58,8 +58,8 @@ def test_buttons_play_and_show_state(app):  # noqa: F811
         port = s._server.sockets[0].getsockname()[1]
         p = await asyncio.create_subprocess_exec(NODE, os.path.join(HERE, 'bin', 'plugin.js'), '-port', str(port), '-pluginUUID', 'me', '-registerEvent', 'registerPlugin', '-info', '{}')
 
-        async def until(fn):
-            for _ in range(300):
+        async def until(fn, s=6):
+            for _ in range(s * 50):
                 if fn():
                     return
                 await asyncio.sleep(.02)
@@ -69,7 +69,7 @@ def test_buttons_play_and_show_state(app):  # noqa: F811
             inbox.put_nowait({'event': event, 'context': ctx, 'action': ID + action, 'device': 'd', 'payload': pl})
         state = lambda c: next((x['payload']['state'] for x in reversed(got) if x['event'] == 'setState' and x['context'] == c), None)
         try:
-            await until(lambda: got)
+            await until(lambda: got, 30)  # the first start of Node can take long on a busy computer
             assert got[0] == {'event': 'registerPlugin', 'uuid': 'me'}
             pose, hold = {'command': 'pose t_pose', 'mode': 'toggle'}, {'command': 'hand left fist', 'mode': 'hold'}
             ev('willAppear', 'k1', 'do', settings=pose, controller='Keypad')

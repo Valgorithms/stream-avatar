@@ -268,14 +268,14 @@ class App:
         return self.cfg['tracking']['model']
 
     def lend_room(self):
-        return self.chips.lend_room(getattr(self, 'load', {}).get('delay'), self.cfg['limits']['delay_ms'])
+        return self.chips.lend_room(getattr(self, 'load', {}).get('delay'), self.cfg['limits']['delay_ms'], max((s.fps or 0 for s in self.sources), default=0) or None)
 
     def chip(self):
         """Which chip tracks, and why. 'lent' is there while another computer's does the work and the rest of it stands by."""
         s, p = self.chips.status(), self.helper('pose')
         if p:
             n = p.network()
-            s['lent'] = {'from': p.name, 'kind': p.lends.get('kind') or 'chip', 'name': p.lends.get('name') or '', 'whole_picture_ms': round(p.whole(), 1), 'network_ms': n['usual_ms']}
+            s['lent'] = {'from': p.name, 'kind': p.lends.get('kind') or 'chip', 'name': p.lends.get('name') or '', 'whole_picture_ms': round(p.whole(), 1), 'network_ms': n['usual_ms'], 'here_ms': next((c['picture_ms'] for c in s['measured'] if c['device'] == s['first_choice'] and c['picture_ms']), None)}
         return s
 
     def _link(self):

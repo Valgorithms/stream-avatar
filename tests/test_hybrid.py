@@ -409,3 +409,15 @@ def test_fingers_from_a_tracked_hand():
     assert bend('left') > 60 and leads(p, 'leftFingers') == ['controller-leftHand']
     assert leads(p, 'rightFingers') == ['camera'] and bend('right') < 40  # buttons only guess at fingers, and the camera sees them
     assert np.allclose(relaxed('leftIndexProximal'), Motion().bones.get('x', relaxed('leftIndexProximal'))) and turn(0)[3] == 1
+
+
+def test_an_elbow_goes_round_and_not_through_the_arm():
+    from streamavatar.trackers.body import Limb
+    arm, a, c, ups = Limb(), np.zeros(3), np.array([0.35, -0.3, 0.1]), []
+    for i in range(120):  # what is known of the elbow changes to the very opposite side
+        hint = c / 2 + np.array([0.0, 0.1, 0.3]) * (1 if i < 40 else -1)
+        up, fore, _ = arm(a, c, 0.28, 0.25, hint, np.array([0.0, 0.0, 1.0]), 0.001, 1 / 60)
+        assert abs(np.linalg.norm(up) - 0.28) < 1e-6 and np.linalg.norm(up + fore - c) < 1e-6
+        ups.append(up)
+    turns = [np.degrees(np.arccos(np.clip(x @ y / 0.28 ** 2, -1, 1))) for x, y in zip(ups, ups[1:])]
+    assert max(turns) < 9 and np.degrees(np.arccos(ups[39] @ ups[-1] / 0.28 ** 2)) > 30

@@ -71,7 +71,7 @@ class Limb:
     straight limb doesn't show it."""
 
     def __init__(self):
-        self.side = None
+        self.side = self.way = None
 
     def __call__(self, a, c, l1, l2, hint, axis, trust, dt):
         """a, c: the ends. hint: about where the middle is. axis: what the middle turned about before.
@@ -86,6 +86,13 @@ class Limb:
         self.side = side if self.side is None else self.side + (side - self.side) * (1 - np.exp(-dt / 0.06))
         s = self.side - u * float(self.side @ u)
         s = Q.unit(s, Q.unit(Q.cross(u, axis), Z))
+        if self.way is not None:  # on its way from one side to the other the middle goes round, not through the limb, which would look like a jump
+            was = Q.unit(self.way - u * float(self.way @ u), s)
+            turn, most = float(np.arctan2(np.cross(was, s) @ u, was @ s)), 9.0 * min(dt, 0.05)
+            if abs(turn) > most:
+                turn = np.copysign(most, turn)
+                s = was * np.cos(turn) + np.cross(u, was) * np.sin(turn)
+        self.way = s
         x = (l1 * l1 - l2 * l2 + n * n) / (2 * n)
         up = u * x + s * np.sqrt(max(0.0, l1 * l1 - x * x))
         return up, u * n - up, Q.cross(s, u)

@@ -157,7 +157,15 @@ class Tracker:
                 return False
             self.next_find = time.monotonic() + 0.25
         fix = brighten(self.dark) if self.cfg.get('brighten', True) else None
-        t = time.perf_counter()
+        lent, t = self.helper('pose') if self.helper else None, time.perf_counter()
+        every = max(self.knobs['hand_every'], 2 if lent and lent.light else 1)
+        if lent and self.body is not None and not self.team:  # face and hands go along with the body, in one trip
+            due = lambda n, k=0: n == 1 or (self.turn + 1) % n == k % n
+            if self.face and self.found.get('face') and due(self.knobs['face_every']):
+                self.face.ahead(pic, fix, self.pool)
+            for k, (s, h) in enumerate(self.hands.items()):
+                if self.found.get(s) and due(every, k):
+                    h.ahead(pic, fix, self.pool)
         body = self.pose.track(pic, fix)
         self.metrics.time('body', (time.perf_counter() - t) * 1000)
         self.metrics.count('body')
@@ -191,7 +199,7 @@ class Tracker:
             jobs['face'] = self.pool.submit(timed, 'face', self.face.track, pic, body, fix)
         for k, (s, h) in enumerate(self.hands.items()):
             # A hand that is out of sight is looked for every fourth frame only.
-            if self.found.get(s) and self.knobs['hand_every'] > 1 and self.turn % self.knobs['hand_every'] != k % self.knobs['hand_every']:
+            if self.found.get(s) and every > 1 and self.turn % every != k % every:
                 keep[s] = self.found[s]
             elif self.found.get(s) or self.turn % 4 == k * 2:
                 jobs[s] = self.pool.submit(timed, 'hand', h.track, pic, body, fix)
@@ -200,6 +208,8 @@ class Tracker:
         if self.face and 'face' not in jobs:
             keep['face'] = self.found.get('face')
         self.found = {**{k: (j.result() if j else None) for k, j in jobs.items()}, **keep}
+        if lent:
+            lent.took((time.perf_counter() - t) * 1000)
         l, r = self.found.get('left'), self.found.get('right')
         if l and r and np.hypot(*(l.pix[0] - r.pix[0])) < 0.25 * l.roi.s:  # both locked onto the same hand
             s = 'left' if np.hypot(*(l.pix[0] - body.pix[15, :2])) > np.hypot(*(r.pix[0] - body.pix[16, :2])) else 'right'

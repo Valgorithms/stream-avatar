@@ -14,6 +14,9 @@
 - A lent chip over Wi-Fi: the trial uses pictures as large as real ones (they were nine times too large, so good Wi-Fi was turned down), a short stop of the network costs one short wait and not the lent chip, and opening, running and sending go on side by side. Reading the points from a picture also takes a third of the time, on every chip.
 - `link.priority`: the connection to your other computers is marked as live video, so Wi-Fi can pass it on first. Only this program's own connection, and no setting of the computer is changed. `bench --helper` measures with and without it.
 - Easing goes on at the avatar's own rate, also when a slow computer delivers few camera pictures. Shaky pictures no longer pass for fast movement, which let some corrections through at once.
+- A lent chip over Wi-Fi: the face and hands go along with the body in one trip, looked for where they were a moment ago. On a slower network the hands take turns, one in each picture, before the lent chip is given up. The camera's real rate counts, so a slow camera leaves more time. The control page says what lending costs in delay, and names Wi-Fi that got much slower than it was.
+- Hybrid mode: an elbow that changes sides goes round the arm and no longer through it, and an arm that the camera loses or finds changes over within a quarter of a second. A forearm could jump by more than 60 degrees.
+- A person who left the picture at the wrong moment could cost one picture of movement.
 - Commands end at once when they are done. One could crash after its work, while Python took the video and model libraries down.
 - [Start here](docs/START_HERE.md): one guide from nothing installed to an avatar in OBS. All guides open from **Guide** on the control page, also with no internet.
 - The pairing code shows as soon as you let other computers join. It stayed empty until the page was opened again.

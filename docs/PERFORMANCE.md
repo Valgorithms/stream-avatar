@@ -37,6 +37,7 @@ So a lent NPU takes work off the desktop, and costs about 13 ms of delay. A desk
 
 - On 6 GHz, one answer spent 3.6 ms on the network, and one in twenty more than 4.8 ms. On 5 GHz the network usually took 8.8 ms.
 - `link.priority` made no clear difference on this network. Windows accepted the mark on both computers.
+- These numbers are from before the face and hands went along with the body in one trip. On a pretend network with the same delays, that saves about 4 ms a picture on 6 GHz, and 5 GHz becomes just quick enough: 98% on the lent chip, with the hands taking turns. This was a simulation. On real 5 GHz it is still to be measured.
 - An earlier version was turned down on 6 GHz too, at 30 ms. It tried the laptop with pictures nine times as large as real ones.
 
 ### A desktop with a large graphics card

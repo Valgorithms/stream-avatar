@@ -34,6 +34,9 @@ def findings(s, cfg, metrics=None):
             add('warning', f"The network to {c['name']} is slow: usually {n['usual_ms']} ms there and back, at times {n['often_ms']} ms{late}.",
                 f"{' and '.join(air)} {'are' if len(air) > 1 else 'is'} on Wi-Fi. A network cable is best. Next best is 5 or 6 GHz Wi-Fi close to the router." if air
                 else 'Both are on a cable, so look for a download that fills the network, or an old switch.' if n['here'] == n['there'] == 'cable' else 'A network cable is best.')
+        if n.get('best_mbit_there') and n['mbit_there'] < 0.6 * n['best_mbit_there']:
+            add('warning', f"{c['name']}'s Wi-Fi is slower than before: {n['mbit_there']} Mbit a second, and it has been {n['best_mbit_there']}.",
+                'It may have moved from 6 GHz to 5 GHz. On that computer, open Settings, Network & internet, Advanced network settings, and press Disable and then Enable next to Wi-Fi.')
         if c.get('role') == 'worker' and not c.get('in_use') and c.get('whole_picture_ms'):
             add('info', f"The chip on {c['name']} is not used right now: {c['why_not']}.", 'Nothing is needed. This computer tracks by itself and tries again.')
         if c.get('on_battery') and (c.get('battery_percent') or 0) < 40:

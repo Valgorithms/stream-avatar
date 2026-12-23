@@ -184,7 +184,7 @@ def pair(clip=None, seconds=15, wait=90, code=None):
             v = sorted(p.net)
             at = lambda q: round(v[min(len(v) - 1, int(len(v) * q))], 1) if v else None
             there = {'done_there_percent': round(100 * p.done['pose'] / max(1, a.metrics.counts.get('poses', 0) - n)), 'network_while_working_ms': {'middle': at(0.5), 'slowest_5_percent': at(0.95), 'slowest': at(1)},
-                     'late_answers': p.lost - lost, 'whole_picture_ms': round(p.whole(), 1) if p.whole() else None, 'chip_ms': {k: round(x, 1) for k, x in p.work.items()}, 'priority_here': p.pipe.priority(), 'priority_there': p.there, 'why_not': p.why}
+                     'late_answers': p.lost - lost, 'whole_picture_ms': round(p.whole(), 1) if p.whole() else None, 'chip_ms': {k: round(x, 1) for k, x in p.work.items()}, 'priority_here': p.pipe.priority(), 'priority_there': p.there, 'hands_take_turns': p.light, 'why_not': p.why}
         return {**there, 'poses_a_second': round((a.metrics.counts.get('poses', 0) - n) / w, 1), 'picture_to_pose_ms': k.get('camera to pose', {}), 'cpu_percent_of_one_core': round(100 * (sum(me.cpu_times()[:2]) - cpu) / w, 1),
                 'graphics_percent': round(sum(gpu) / len(gpu), 1) if gpu else None}
     try:
