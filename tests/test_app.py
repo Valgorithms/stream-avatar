@@ -212,7 +212,8 @@ def test_spout2_for_real(until):
     seen = None
     try:
         with SpoutGL.SpoutReceiver() as r:
-            assert r.createOpenGL()
+            if not r.createOpenGL():
+                pytest.skip('this computer has no graphics driver with OpenGL')  # as on GitHub's computers
             r.setReceiverName('Stream Avatar test')
             buf, end = bytearray(img.size), time.monotonic() + 15
             while time.monotonic() < end and s.active:

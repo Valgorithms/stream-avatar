@@ -10,7 +10,7 @@ On the first start the app measures your computer and picks `low`, `balanced` or
 
 It times each model on every chip (processor, graphics, NPU), checks that their answers agree, and tracks a test video at normal speed. Add `--json file.json` to compare computers.
 
-Measured on a 4-thread Xeon at 2.1 GHz, a slow server processor with no graphics chip or NPU:
+Measured on a 4-thread Xeon at 2.1 GHz, a slow server processor with no graphics chip or NPU. GitHub's test computers took 51% of a core on Linux (AMD EPYC) and 97% on Windows (Xeon 8370C) for whole tracking.
 
 | Part | One picture |
 |---|---|
@@ -81,6 +81,7 @@ An avatar with 255,000 triangles took under 3 ms of processor time a picture for
 
 | Part | How |
 |---|---|
+| Windows | the whole test run on GitHub's Windows Server computer, which has no graphics card, camera or sound |
 | Files, MJPEG, RTSP, RTMP, UDP; drops and wrong addresses | real connections on one computer |
 | OBS with the raw stream and transparency | real OBS 30 on Linux |
 | Second computer | separate programs over a real connection on one computer |
@@ -92,4 +93,4 @@ An avatar with 255,000 triangles took under 3 ms of processor time a picture for
 | Subtitles | real speech model, computer voices: 12% of words wrong |
 | Lips from sound | computer voices: about 93% of vowels right |
 
-**Not tested yet:** Windows, Spout2, NPUs, graphics cards, webcams and microphones as devices, hotkeys, real people's voices, VRChat, SteamVR, a headset, Twitch itself, a real Stream Deck, Whisper models, and an avatar exported from a VRChat project.
+**Not tested yet:** Windows 10 and 11 on a real desk, Spout2, NPUs, graphics cards, webcams and microphones as devices, hotkeys, real people's voices, VRChat, SteamVR, a headset, Twitch itself, a real Stream Deck, Whisper models, and an avatar exported from a VRChat project.
