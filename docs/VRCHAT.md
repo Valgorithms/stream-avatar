@@ -33,6 +33,22 @@ VRChat's desktop mode has no full body tracking for anybody, whatever program se
 - March on the spot to walk, lean to step sideways, turn your body to turn, hop to jump.
 - Faces work on avatars set up for VRChat's own face tracking.
 
+## Finger curls over OSC
+
+Off by default. On avatars set up for Stream Avatar finger parameters, turn it on with:
+
+```json
+{"outputs": {"vrchat": {"on": true, "fingers": true}}}
+```
+
+It sends only for hands that are tracked and not covered by a real controller:
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `/avatar/parameters/SA/Fingers/Enabled` | Bool | `true` while finger tracking is active, `false` when stopped |
+| `/avatar/parameters/SA/F/{L\|R}/{Thumb\|Index\|Middle\|Ring\|Little}` | Float | Continuous curl, `0.0` open to `1.0` fist (local) |
+| `/avatar/parameters/SA/F/{L\|R}/{Thumb\|Index\|Middle\|Ring\|Little}/{1\|2\|4}` | Bool | 3-bit quantized sync, `q = round(curl * 7)` with weights `1/7`, `2/7`, `4/7` |
+
 ## SteamVR with a headset
 
 1. Install [Virtual Motion Tracker](https://github.com/gpsnmeajp/VirtualMotionTracker) (VMT), a free driver.

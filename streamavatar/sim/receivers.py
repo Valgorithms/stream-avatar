@@ -93,7 +93,7 @@ class VrChat(Listener):
                 self.axes[k[2]] = float(v[0])
                 self.moved = max(self.moved, abs(float(v[0])))
         elif a.startswith('/avatar/parameters/'):
-            self.params[k[3]] = v[0]
+            self.params['/'.join(k[3:])] = v[0]
         else:
             raise ValueError(a)
 
@@ -127,7 +127,8 @@ class VrChat(Listener):
             parts[j] = {'tracker': n, 'off_cm': round(100 * float(np.median([f for i, f in x if i == j])), 1)}
         r, pause = self.rate()
         return {'heard': self.packets > 0, 'packets': self.packets, 'unreadable': self.bad, 'updates_a_second': r, 'longest_pause_ms': pause, 'body_parts': {NEAR[k]: v for k, v in parts.items()}, 'sent_twice': sorted(set(twice)),
-                'face': self.face is not None and now - self.face[1] < 2, 'still_walking': any(abs(v) > 0 for v in self.axes.values()) or bool(self.pressed), 'most_walking': round(self.moved, 2)}
+                'face': self.face is not None and now - self.face[1] < 2, 'fingers': any(k.startswith('SA/F/') for k in self.params), 'fingers_enabled': bool(self.params.get('SA/Fingers/Enabled', False)),
+                'still_walking': any(abs(v) > 0 for v in self.axes.values()) or bool(self.pressed), 'most_walking': round(self.moved, 2)}
 
 
 class Vmt(Listener):

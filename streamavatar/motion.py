@@ -50,6 +50,12 @@ def relaxed(bone):
     return RELAXED.get(bone, Q.ID)
 
 
+def curl(m, s, f):
+    """How closed a finger is, 0 open to 1 fist."""
+    q = [m.bones.get(f'{s}{f}{j}', Q.ID) for j in (('Metacarpal', 'Proximal', 'Distal') if f == 'Thumb' else ('Proximal', 'Intermediate', 'Distal'))]
+    return float(np.clip((sum(Q.angle(x) for x in q) - 0.3) / (1.9 if f == 'Thumb' else 3.6), 0, 1))
+
+
 class Motion:
     __slots__ = ('t', 'bones', 'root', 'expr', 'arkit', 'look', 'live', 'joints', 'extra')
 

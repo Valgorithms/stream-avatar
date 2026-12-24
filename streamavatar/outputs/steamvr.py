@@ -11,18 +11,12 @@ import time
 import numpy as np
 
 from .. import quat as Q
-from ..motion import world_turns
+from ..motion import curl, world_turns
 from . import Osc, message
 from .vrchat import PARTS, Walker, u
 
 HEAD, LEFT, RIGHT = 9, 11, 12  # VMT device numbers; trackers use 1 to 8
 BONESETS = {'Thumb': 1, 'Index': 2, 'Middle': 3, 'Ring': 4, 'Little': 5}
-
-
-def curl(m, s, f):
-    """How closed a finger is, 0 open to 1 fist."""
-    q = [m.bones.get(f'{s}{f}{j}', Q.ID) for j in (('Metacarpal', 'Proximal', 'Distal') if f == 'Thumb' else ('Proximal', 'Intermediate', 'Distal'))]
-    return float(np.clip((sum(Q.angle(x) for x in q) - 0.3) / (1.9 if f == 'Thumb' else 3.6), 0, 1))
 
 
 class SteamVr:
