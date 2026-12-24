@@ -55,6 +55,12 @@ It sends only for hands that are tracked and not covered by a real controller:
 2. Turn on `outputs.steamvr`. Trackers for the hips, feet, chest, knees and elbows appear.
 3. With [hybrid mode](HYBRID.md) on, they line up with your headset by themselves. Without it, line them up: in VMT Manager, set the room matrix, or use OpenVR Space Calibrator.
 
+To send full 31-bone OpenVR hand skeletons (`/VMT/Skeleton/Unity`) instead of 5 scalar curls, set `outputs.steamvr.skeleton` to `"bones"`. To keep your real controllers in charge of hand pose and buttons while feeding camera fingers only, set `outputs.steamvr.hands` to `"fingers"`:
+
+```json
+{"outputs": {"steamvr": {"on": true, "hands": "fingers", "skeleton": "bones"}}}
+```
+
 ## SteamVR without a headset (experimental)
 
 This shows VRChat a pretend headset and two controllers moved by your camera, so VR mode runs on a flat screen, with fingers. MocapForAll's own manual warns that this way may not work, and it is untested here.

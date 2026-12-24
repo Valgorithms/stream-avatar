@@ -135,7 +135,7 @@ class Vmt(Listener):
     """Virtual Motion Tracker: what the app sends turns up as devices in the pretend SteamVR."""
 
     def __init__(self, world):
-        self.world, self.off, self.room, self.hands, self.reset = world, {}, 0, {}, False
+        self.world, self.off, self.room, self.hands, self.skeleton, self.reset = world, {}, 0, {}, {}, False
         super().__init__()
 
     def take(self, a, v, now):
@@ -159,6 +159,10 @@ class Vmt(Listener):
                 self.off.pop(PARTS[i - 1][0], None)
         elif a == '/VMT/Skeleton/Scalar':
             self.hands[v[0], v[1]] = v[2]
+        elif a == '/VMT/Skeleton/Unity':
+            if len(v) != 9 or not (0 <= int(v[1]) < 31) or not all(np.isfinite(v[2:])) or abs(np.linalg.norm(v[5:9]) - 1) > 0.01:
+                raise ValueError(a)
+            self.skeleton[int(v[0]), int(v[1])] = (v[2:5], v[5:9])
         elif a == '/VMT/Reset':
             self.reset = True
         elif not a.startswith(('/VMT/Input/', '/VMT/Skeleton/')):
@@ -168,7 +172,7 @@ class Vmt(Listener):
         now, (r, pause) = time.monotonic(), self.rate()
         parts = {j: round(100 * float(np.median([f for f, _ in x])), 1) for j, x in list(self.off.items()) if x and now - x[-1][1] < 2}
         return {'heard': self.packets > 0, 'packets': self.packets, 'unreadable': self.bad, 'updates_a_second': r, 'longest_pause_ms': pause, 'needs_a_room_matrix': self.room > 0,
-                'body_parts': {NEAR[j]: {'off_cm': v} for j, v in parts.items()}, 'sent_twice': [NEAR[j] for j in parts if j in devices], 'hands': bool(self.hands)}
+                'body_parts': {NEAR[j]: {'off_cm': v} for j, v in parts.items()}, 'sent_twice': [NEAR[j] for j in parts if j in devices], 'hands': bool(self.hands or self.skeleton), 'skeleton_bones': len(self.skeleton)}
 
 
 class Obs:
