@@ -63,7 +63,8 @@ Most of these are on the control page. All are in `data/settings.json`, and can 
 | `outputs.steamvr.host` | `"127.0.0.1"` | Where SteamVR runs. |
 | `outputs.steamvr.port` | `39570` | VMT's port. 1024 to 65535. |
 | `outputs.steamvr.headless` | `false` | No headset: move a pretend one and two controllers. |
-| `outputs.steamvr.hands` | `"auto"` | `auto`, `on` or `off`: send controllers. Auto does so without a headset only. |
+| `outputs.steamvr.hands` | `"auto"` | `auto`, `on`, `off`, or `fingers`: send controllers (`auto` does so without a headset only; `fingers` sends hand skeletons only without virtual controllers). |
+| `outputs.steamvr.skeleton` | `"scalar"` | `scalar` (5 finger curls) or `bones` (31 OpenVR hand skeleton bones via `/VMT/Skeleton/Unity`). One of `scalar`, `bones`. |
 | `osc_in.on` | `false` | Take hands, face and controls from other programs. |
 | `osc_in.port` | `39600` | The port they send to. 1024 to 65535. |
 | `hybrid.on` | `false` | Use a headset, controllers and trackers from SteamVR together with the cameras. See [HYBRID.md](HYBRID.md). |

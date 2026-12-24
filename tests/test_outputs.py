@@ -257,6 +257,49 @@ def test_steamvr_with_a_headset_leaves_hands_alone(ear):
     assert {p[0] for p in r['/VMT/Room/Unity']} == set(range(1, 9)) and '/VMT/Input/Trigger' not in r
 
 
+def test_steamvr_skeleton_bones_31_transforms(ear):
+    o = SteamVr({'host': '127.0.0.1', 'port': ear.port, 'headless': True, 'hands': 'auto', 'skeleton': 'bones'})
+    fist = {f'left{f}{j}': Q.axis((0, 0, -1), 1.4) for f in ('Index', 'Middle', 'Ring', 'Little') for j in ('Proximal', 'Intermediate', 'Distal')}
+    o.send(body(fist))
+    r = ear.all()
+    assert '/VMT/Skeleton/Scalar' not in r
+    bones = {(p[0], p[1]): p for p in r['/VMT/Skeleton/Unity']}
+    assert len(bones) == 62
+    assert {(11, i) for i in range(31)} <= set(bones) and {(12, i) for i in range(31)} <= set(bones)
+    assert sorted(p[0] for p in r['/VMT/Skeleton/Apply']) == [11, 12]
+    for p in bones.values():
+        assert len(p) == 9 and type(p[0]) is int and type(p[1]) is int
+        assert all(type(x) is float and math.isfinite(x) for x in p[2:])
+        assert np.linalg.norm(p[5:9]) == pytest.approx(1.0, abs=1e-4)
+    # Left Index proximal (bone 7) should reflect fist curl while right Index proximal is identity
+    assert not np.allclose(bones[(11, 7)][5:9], bones[(12, 7)][5:9], atol=0.1)
+    assert np.allclose(bones[(12, 7)][5:9], [0.0, 0.0, 0.0, 1.0], atol=1e-4)
+
+
+def test_steamvr_fingers_only_hybrid_mode(ear):
+    o = SteamVr({'host': '127.0.0.1', 'port': ear.port, 'headless': False, 'hands': 'fingers', 'skeleton': 'bones'})
+    m = body({f'leftIndex{j}': Q.axis((0, 0, -1), 1.2) for j in ('Proximal', 'Intermediate', 'Distal')})
+    m.extra = {'covered': ('leftWrist', 'rightWrist')}
+    m.live.update(leftFingers=1.0, rightFingers=0.0)
+    o.send(m)
+    r = ear.all()
+    assert {p[0] for p in r['/VMT/Room/Unity']} == set(range(1, 9))
+    assert '/VMT/Input/Trigger' not in r and '/VMT/Input/Joystick' not in r and '/VMT/Input/Button' not in r
+    bones = {(p[0], p[1]) for p in r['/VMT/Skeleton/Unity']}
+    assert bones == {(11, i) for i in range(31)}
+    assert [p[0] for p in r['/VMT/Skeleton/Apply']] == [11]
+
+
+def test_steamvr_config_validation():
+    from streamavatar.config import ConfigError, DEFAULTS, merge
+    ok = merge(DEFAULTS, {'outputs': {'steamvr': {'hands': 'fingers', 'skeleton': 'bones'}}})
+    assert ok['outputs']['steamvr']['hands'] == 'fingers' and ok['outputs']['steamvr']['skeleton'] == 'bones'
+    with pytest.raises(ConfigError):
+        merge(DEFAULTS, {'outputs': {'steamvr': {'hands': 'invalid'}}})
+    with pytest.raises(ConfigError):
+        merge(DEFAULTS, {'outputs': {'steamvr': {'skeleton': 'invalid'}}})
+
+
 def test_steamvr_settings_go_back(tmp_path):
     p = tmp_path / 'steamvr.vrsettings'
     before = {'steamvr': {'supersampleScale': 1.5}, 'other': {'a': 1}}

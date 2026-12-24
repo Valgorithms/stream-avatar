@@ -24,7 +24,7 @@ DEFAULTS = {
         'raw': {'on': True, 'port': 9550},
         'vmc': {'on': False, 'host': '127.0.0.1', 'port': 39539},
         'vrchat': {'on': False, 'host': '127.0.0.1', 'port': 9000, 'trackers': True, 'elbows': False, 'align': 'stream', 'walk': False, 'face': False, 'fingers': False},
-        'steamvr': {'on': False, 'host': '127.0.0.1', 'port': 39570, 'headless': False, 'hands': 'auto'},
+        'steamvr': {'on': False, 'host': '127.0.0.1', 'port': 39570, 'headless': False, 'hands': 'auto', 'skeleton': 'scalar'},
     },
     'osc_in': {'on': False, 'port': 39600},
     'hybrid': {'on': False, 'prefer': {p: 'auto' for p in ('torso', 'head', 'leftArm', 'rightArm', 'legs', 'leftFingers', 'rightFingers')}, 'devices': {}},
@@ -43,7 +43,7 @@ DEFAULTS = {
 }
 LIMITS = {'tracking.height': (0.5, 2.5), 'hold_seconds': (0, 60), 'lines': (1, 6), 'size': (10, 200), 'show_seconds': (1, 60), 'twitch.gap_seconds': (2, 60), 'queue': (1, 50), 'gap_seconds': (0, 60), 'person_seconds': (0, 3600), 'width': (64, 3840), 'height': (64, 2160), 'fps': (5, 144), 'zoom': (0.2, 6), 'raise': (-1, 1), 'yaw': (-180, 180), 'port': (1024, 65535),
           'track_fps': (2, 120), 'threads': (1, 16), 'smoothing': (0.05, 5), 'delay_ms': (-1000, 2000), 'gain': (0.05, 20), 'cpu_percent': (0, 100), 'gpu_percent': (0, 100), 'limits.delay_ms': (0, 5000), 'screen_mbps': (0.5, 200), 'strength.head': (0, 3), 'torso': (0, 3), 'leftArm': (0, 3), 'rightArm': (0, 3), 'strength.legs': (0, 3), 'head': (0, 10), 'arms': (0, 10), 'legs': (0, 10)}
-CHOICES = {'when': ('always', 'asked'), 'account': ('mine', 'other'), 'position': ('bottom', 'top'), 'people': ('auto', 'hold'), 'battery': ('save', 'ignore'), 'lower_body': ('auto', 'stand', 'sit'), 'framing': ('full', 'half', 'face'), 'model': ('lite', 'full', 'heavy'), 'align': ('stream', 'once', 'off'), 'mix': ('auto', 'audio', 'camera'), 'hands': None}
+CHOICES = {'when': ('always', 'asked'), 'account': ('mine', 'other'), 'position': ('bottom', 'top'), 'people': ('auto', 'hold'), 'battery': ('save', 'ignore'), 'lower_body': ('auto', 'stand', 'sit'), 'framing': ('full', 'half', 'face'), 'model': ('lite', 'full', 'heavy'), 'align': ('stream', 'once', 'off'), 'mix': ('auto', 'audio', 'camera'), 'hands': None, 'skeleton': ('scalar', 'bones')}
 
 
 class ConfigError(ValueError):
@@ -96,6 +96,8 @@ def merge(base, new, where=''):
                 raise ConfigError(f'"{at}" needs text.')
             if at.startswith('hybrid.prefer.') and v not in ('auto', 'devices', 'camera'):
                 raise ConfigError(f'"{at}" is one of: auto, devices, camera.')
+            if at == 'outputs.steamvr.hands' and v not in ('auto', 'on', 'off', 'fingers'):
+                raise ConfigError(f'"{at}" is one of: auto, on, off, fingers.')
             if CHOICES.get(k) and v not in CHOICES[k]:
                 raise ConfigError(f'"{at}" is one of: {", ".join(CHOICES[k])}.')
             out[k] = v
