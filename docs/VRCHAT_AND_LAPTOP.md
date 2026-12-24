@@ -18,7 +18,7 @@ Tried on two real computers without VRChat: [the numbers](PERFORMANCE.md#two-com
 
 From then on, start both in any order. The laptop remembers the pairing and finds the desktop again, also after a restart or with a new address. To pair with another computer, run `help-main-computer.bat --code` with the new code.
 
-To start it with the laptop, press Windows + R there, enter `shell:startup`, and put a shortcut to `help-main-computer.bat` in that folder.
+To let it start with the laptop, with no window, double-click `help-at-sign-in.bat` there: [how it works](COMPUTERS.md#start-by-itself).
 
 With a headset on, also tick **Use my headset, controllers and trackers from SteamVR**. Real devices then lead, and the webcam fills in your legs: [HYBRID.md](HYBRID.md).
 

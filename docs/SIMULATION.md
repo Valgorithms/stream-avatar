@@ -111,7 +111,8 @@ None of this has run on the real thing. When real devices are there, start here.
 1. The laptop's NPU with VRChat running on the main PC, and with both on a cable. Without VRChat, over Wi-Fi, it has run on two real computers: [the numbers](PERFORMANCE.md#two-computers).
 2. Lending over 5 GHz Wi-Fi with body, face and hands in one trip, and hands that take turns. The pretend networks `wifi_6ghz` and `wifi_5ghz` have the delays that two real computers measured.
 3. Whether `link.priority` helps when something else fills the same Wi-Fi.
-4. An NPU that is too slow, so that a graphics chip has to take over.
+4. The helper that starts by itself, after a real restart of a laptop with an NPU. On GitHub's Windows it was entered, started the way Windows starts it, joined, and was taken out again.
+5. An NPU that is too slow, so that a graphics chip has to take over.
 
 **Everything else:** daily use on a Windows desk, hotkeys, a real Twitch channel, a real Stream Deck, the Whisper speech models and an avatar exported from a VRChat project.
 
