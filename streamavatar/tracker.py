@@ -47,8 +47,9 @@ class Tracker:
             for h in self.hands.values():
                 h.model = Shared(h.model, 'hand', helper, metrics)
         if self.rigmesh is not None:
+            q = rigmesh_bridge.hand_jpeg_quality()
             for h in self.hands.values():
-                h.model = rigmesh_bridge.wrap_hand_model(h.model, self.rigmesh, metrics=metrics)
+                h.model = rigmesh_bridge.wrap_hand_model(h.model, self.rigmesh, metrics=metrics, jpeg_quality=q)
         self.team = team
         self.pool = ThreadPoolExecutor(3, thread_name_prefix=f'parts {name}')
         self.fps, self.body, self.found, self._stop = float(cfg.get('track_fps', 30)), None, {}, False
@@ -96,7 +97,7 @@ class Tracker:
                 self.pose = p
                 if everything:
                     share = lambda m, kind: Shared(m, kind, self.helper, self.metrics) if self.helper else m
-                    wrap_hand = lambda m: rigmesh_bridge.wrap_hand_model(share(m, 'hand'), self.rigmesh, metrics=self.metrics) if self.rigmesh is not None else share(m, 'hand')
+                    wrap_hand = lambda m: rigmesh_bridge.wrap_hand_model(share(m, 'hand'), self.rigmesh, metrics=self.metrics, jpeg_quality=rigmesh_bridge.hand_jpeg_quality()) if self.rigmesh is not None else share(m, 'hand')
                     for x, m in new:
                         old.append(x.model)
                         x.model = wrap_hand(m)

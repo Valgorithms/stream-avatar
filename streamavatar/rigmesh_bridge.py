@@ -162,6 +162,18 @@ def create_client(
     return RigmeshClient(host=host, port=resolved_port, token=resolved_token, timeout=timeout)
 
 
+def hand_jpeg_quality() -> int | None:
+    """Read optional RIGMESH_HAND_JPEG quality (1..100), returning None for lossless SAH1."""
+    raw = os.environ.get("RIGMESH_HAND_JPEG", "").strip()
+    if not raw:
+        return None
+    try:
+        q = int(raw)
+    except ValueError:
+        return None
+    return q if 1 <= q <= 100 else None
+
+
 def create_hand_client(timeout: float | None = None, persistent: bool = True) -> Any | None:
     """Create an RM01 client tuned for per-frame hand-crop offloading, or return None if unconfigured."""
     if not is_submodule_available():
