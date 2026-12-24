@@ -74,6 +74,9 @@ class RigmeshHandServer:
         self._sock: socket.socket | None = None
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
+        self._conns: set[socket.socket] = set()
+        self._conns_lock = threading.Lock()
+        self.connections_accepted = 0
 
     def start(self) -> RigmeshHandServer:
         family = socket.AF_INET6 if self.host == "::1" else socket.AF_INET
@@ -97,6 +100,14 @@ class RigmeshHandServer:
             except OSError:
                 pass
             self._sock = None
+        with self._conns_lock:
+            conns = list(self._conns)
+            self._conns.clear()
+        for conn in conns:
+            try:
+                conn.close()
+            except OSError:
+                pass
         if self._thread is not None:
             self._thread.join(timeout=2.0)
             self._thread = None
@@ -115,44 +126,78 @@ class RigmeshHandServer:
                 continue
             except OSError:
                 return
-            with conn:
-                conn.settimeout(2.0)
-                self._handle(conn)
+            try:
+                conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            except OSError:
+                pass
+            self.connections_accepted += 1
+            threading.Thread(target=self._handle_conn, args=(conn,), name="rigmesh hand conn", daemon=True).start()
 
-    def _handle(self, conn: socket.socket) -> None:
+    @staticmethod
+    def _read_prefix(conn: socket.socket) -> bytes | None:
         try:
-            prefix = _recv_exact(conn, PREFIX_BYTES)
+            first = conn.recv(1)
+        except (TimeoutError, socket.timeout, OSError):
+            return None
+        if not first:
+            return None
+        return first + _recv_exact(conn, PREFIX_BYTES - 1)
+
+    def _handle_conn(self, conn: socket.socket) -> None:
+        with self._conns_lock:
+            self._conns.add(conn)
+        try:
+            conn.settimeout(5.0)
+            while not self._stop.is_set():
+                prefix = self._read_prefix(conn)
+                if prefix is None:
+                    return
+                if not self._handle_frame(conn, prefix):
+                    return
+        except (OSError, ValueError):
+            return
+        finally:
+            with self._conns_lock:
+                self._conns.discard(conn)
+            try:
+                conn.close()
+            except OSError:
+                pass
+
+    def _handle_frame(self, conn: socket.socket, prefix: bytes) -> bool:
+        try:
             if prefix[:4] != RM01_MAGIC:
                 _send_frame(conn, {"error": "invalid RM01 magic"})
-                return
+                return False
             h_len, p_len = struct.unpack(">II", prefix[4:12])
             if h_len <= 0 or h_len > MAX_HEADER_BYTES or p_len > MAX_PAYLOAD_BYTES:
                 _send_frame(conn, {"error": "RM01 frame size out of bounds"})
-                return
+                return False
             hdr = json.loads(_recv_exact(conn, h_len).decode("utf-8"))
             if not isinstance(hdr, dict):
                 _send_frame(conn, {"error": "RM01 header must be a JSON object"})
-                return
+                return False
             payload = _recv_exact(conn, p_len) if p_len else b""
         except (OSError, ValueError, UnicodeDecodeError):
-            return
+            return False
 
         tok = hdr.get("token")
         if not isinstance(tok, str) or not secrets.compare_digest(tok.encode("utf-8"), self.token.encode("utf-8")):
             _send_frame(conn, {"error": "unauthorized"})
-            return
+            return True
 
         op = str(hdr.get("op", ""))
         if op == "status":
             _send_frame(conn, {"ok": True, "workload_id": HAND_WORKLOAD_ID, "device": self.handler.device, "runs": self.handler.runs})
-            return
+            return True
         if op == "run":
             wid = str(hdr.get("workload_id", ""))
             try:
                 out_p = self.handler(wid, payload)
             except ValueError as e:
                 _send_frame(conn, {"error": str(e)})
-                return
+                return True
             _send_frame(conn, {"ok": True, "executed_on": f"rigmesh:{self.handler.device}", "workload_id": wid}, out_p)
-            return
+            return True
         _send_frame(conn, {"error": f"unsupported op: {op}"})
+        return True
