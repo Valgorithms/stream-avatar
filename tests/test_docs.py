@@ -74,7 +74,7 @@ def test_json_in_the_guides_is_accepted():
 def test_nothing_personal_or_unwanted_in_the_repository():
     bad = re.compile(r'[\w.]+@(gmail|outlook|hotmail|yahoo)\.|/home/user|C:\\Users\\|sk-ant-|ghp_[A-Za-z0-9]{20}')
     for d, sub, fs in os.walk(ROOT):
-        sub[:] = [s for s in sub if s not in ('data', '.git', 'node_modules', '__pycache__', '.venv', '.pytest_cache')]
+        sub[:] = [s for s in sub if s not in ('data', '.git', 'node_modules', '__pycache__', '.venv', '.pytest_cache', 'external')]
         for f in fs:
             if f.endswith(('.py', '.md', '.js', '.html', '.json', '.txt', '.bat', '.mjs')) and f not in ('test_docs.py', 'stage.bundle.js'):
                 assert not bad.search(open(os.path.join(d, f), encoding='utf-8').read()), f

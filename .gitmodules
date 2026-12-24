@@ -1,0 +1,4 @@
+[submodule "external/rigmesh"]
+	path = external/rigmesh
+	url = https://github.com/Valgorithms/rigmesh.git
+	branch = master
