@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import cv2
 import numpy as np
 
-from . import models
+from . import models, rigmesh_bridge
 from .detect import FaceTracker, HandTracker, PoseTracker
 from .runtime import Model, Shared
 from .solve import SIDES, Solver
@@ -29,7 +29,7 @@ def changed(a, b):
 
 
 class Tracker:
-    def __init__(self, source, cfg, metrics, on_motion, name='camera 1', team=None, helper=None):
+    def __init__(self, source, cfg, metrics, on_motion, name='camera 1', team=None, helper=None, rigmesh=None):
         self.source, self.cfg, self.metrics, self.on_motion, self.name = source, cfg, metrics, on_motion, name
         dev, th = cfg.get('device', 'CPU'), int(cfg.get('threads', 1))
         self.pose = PoseTracker(cfg.get('model', 'full'), dev, th)
@@ -39,12 +39,16 @@ class Tracker:
             f = models.path('hand', 'hand_landmarks_detector.tflite')
             self.hands = {s: HandTracker(s, Model(f, None, dev, th)) for s in SIDES}
         self.solver = Solver(cfg.get('fov', 60.0), cfg.get('tilt'), cfg.get('height', 1.7), cfg.get('smoothing', 1.0), cfg.get('deadzone'), cfg.get('lower_body', 'auto'))
+        self.rigmesh = rigmesh if rigmesh is not None else rigmesh_bridge.create_hand_client()
         if helper:
             self.pose.marks = Shared(self.pose.marks, 'pose', helper, metrics, cfg.get('model', 'full'))
             if self.face:
                 self.face.marks = Shared(self.face.marks, 'face', helper, metrics)
             for h in self.hands.values():
                 h.model = Shared(h.model, 'hand', helper, metrics)
+        if self.rigmesh is not None:
+            for h in self.hands.values():
+                h.model = rigmesh_bridge.wrap_hand_model(h.model, self.rigmesh, metrics=metrics)
         self.team = team
         self.pool = ThreadPoolExecutor(3, thread_name_prefix=f'parts {name}')
         self.fps, self.body, self.found, self._stop = float(cfg.get('track_fps', 30)), None, {}, False
@@ -92,9 +96,10 @@ class Tracker:
                 self.pose = p
                 if everything:
                     share = lambda m, kind: Shared(m, kind, self.helper, self.metrics) if self.helper else m
+                    wrap_hand = lambda m: rigmesh_bridge.wrap_hand_model(share(m, 'hand'), self.rigmesh, metrics=self.metrics) if self.rigmesh is not None else share(m, 'hand')
                     for x, m in new:
                         old.append(x.model)
-                        x.model = share(m, 'hand')
+                        x.model = wrap_hand(m)
                     if face:
                         old.append(self.face.marks)
                         self.face.marks = share(face, 'face')
