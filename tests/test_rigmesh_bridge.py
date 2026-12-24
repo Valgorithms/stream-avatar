@@ -254,3 +254,69 @@ def test_hand_tracker_falls_back_on_auth_corrupt_and_cooldown() -> None:
         assert seen == [rigmesh_bridge.HAND_WORKLOAD_ID]
     finally:
         srv.close()
+
+
+def test_rigmesh_hand_server_loopback_only() -> None:
+    from streamavatar.rigmesh_worker import HandWorkloadHandler, RigmeshHandServer
+
+    handler = HandWorkloadHandler(model=_FakeHandModel(0.9))
+    with pytest.raises(ValueError):
+        RigmeshHandServer(handler, "tok", host="0.0.0.0")
+    with pytest.raises(ValueError):
+        RigmeshHandServer(handler, "")
+
+
+def test_rigmesh_hand_server_status_auth_and_unsupported_workload() -> None:
+    from streamavatar.rigmesh_worker import HandWorkloadHandler, RigmeshHandServer
+
+    handler = HandWorkloadHandler(model=_FakeHandModel(0.91))
+    with RigmeshHandServer(handler, "secret-tok", host="127.0.0.1", port=0) as srv:
+        good = rigmesh_bridge.create_client("127.0.0.1", srv.port, "secret-tok", timeout=2.0)
+        bad = rigmesh_bridge.create_client("127.0.0.1", srv.port, "wrong", timeout=2.0)
+        assert good is not None and bad is not None
+
+        st = good.status()
+        assert st["ok"] is True
+        assert st["workload_id"] == rigmesh_bridge.HAND_WORKLOAD_ID
+        assert st["device"] == "CPU"
+        assert st["runs"] == 0
+
+        with pytest.raises(RuntimeError, match="unauthorized"):
+            bad.status()
+        with pytest.raises(RuntimeError, match="unsupported workload"):
+            good.request("run", {"workload_id": "unknown.v1"}, b"")
+
+        local = _FakeHandModel(0.55)
+        wrapped = rigmesh_bridge.wrap_hand_model(local, good, workload_id="unknown.v1", cooldown_s=0.0)
+        out = wrapped.picture(np.zeros((224, 224, 3), dtype=np.uint8))
+        assert float(out[1].ravel()[0]) == pytest.approx(0.55)
+        assert local.calls == 1
+        assert wrapped.fallback_runs == 1
+
+
+def test_hand_tracker_end_to_end_with_real_hand_model_over_rm01() -> None:
+    from streamavatar import models
+    from streamavatar.rigmesh_worker import HandWorkloadHandler, RigmeshHandServer
+    from streamavatar.runtime import Model
+
+    real_model = Model(models.path("hand", "hand_landmarks_detector.tflite"), None, "CPU", 1)
+    rng = np.random.default_rng(123)
+    crop = rng.integers(0, 255, size=(224, 224, 3), dtype=np.uint8)
+    expected = real_model.picture(crop)
+
+    handler = HandWorkloadHandler(model=real_model)
+    with RigmeshHandServer(handler, "real-tok", host="127.0.0.1", port=0) as srv:
+        client = rigmesh_bridge.create_client("127.0.0.1", srv.port, "real-tok", timeout=5.0)
+        assert client is not None
+        never_called = _FakeHandModel(score=0.11)
+        metrics = Metrics()
+        wrapped = rigmesh_bridge.wrap_hand_model(never_called, client, metrics=metrics)
+        got = wrapped.picture(crop)
+
+        assert never_called.calls == 0
+        assert wrapped.remote_runs == 1
+        assert wrapped.last_executed_on == "rigmesh:CPU"
+        assert handler.runs == 1
+        assert metrics.counts["hand done on rigmesh"] == 1
+        for a, b in zip(got, expected):
+            assert np.allclose(a, b, atol=1e-5)

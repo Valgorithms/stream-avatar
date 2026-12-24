@@ -311,7 +311,37 @@ def check_project(argv):
         sys.exit(str(e))
 
 
-COMMANDS = {'check-project': check_project, 'help': help_, 'autostart': autostart, 'track': track, 'screen': screen, 'mcp': mcp, 'bench': bench, 'docs': docs, 'simulate': simulate, 'steamvr': steamvr}
+def hand_worker(argv):
+    import secrets
+    p = argparse.ArgumentParser(prog='streamavatar hand-worker', description='Run a loopback-only RM01 worker for streamavatar.hand_landmarks.v1.')
+    p.add_argument('--port', type=int, default=0, help='TCP port on 127.0.0.1 (0 picks a free port)')
+    p.add_argument('--token', default=None, help='shared RM01 auth token (defaults to RIGMESH_IPC_TOKEN or generated)')
+    p.add_argument('--device', default='CPU', help='OpenVINO device: CPU, GPU, or NPU')
+    p.add_argument('--threads', type=int, default=1, help='CPU inference threads')
+    a = p.parse_args(argv)
+    from .rigmesh_bridge import HAND_WORKLOAD_ID
+    from .rigmesh_worker import HandWorkloadHandler, RigmeshHandServer
+    token = a.token or os.environ.get('RIGMESH_IPC_TOKEN') or secrets.token_urlsafe(24)
+    generated = not (a.token or os.environ.get('RIGMESH_IPC_TOKEN'))
+    handler = HandWorkloadHandler(device=a.device, threads=a.threads)
+    srv = RigmeshHandServer(handler, token=token, host='127.0.0.1', port=a.port).start()
+    print(f'RIGMESH_IPC_PORT={srv.port}', flush=True)
+    if generated:
+        print(f'RIGMESH_IPC_TOKEN={token}', flush=True)
+    print(f'device={handler.device}', flush=True)
+    print(f'workload_id={HAND_WORKLOAD_ID}', flush=True)
+    done = leave_cleanly()
+    try:
+        while True:
+            time.sleep(0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.stop()
+        done()
+
+
+COMMANDS = {'check-project': check_project, 'help': help_, 'autostart': autostart, 'track': track, 'screen': screen, 'mcp': mcp, 'bench': bench, 'docs': docs, 'simulate': simulate, 'steamvr': steamvr, 'hand-worker': hand_worker}
 
 
 def main():
