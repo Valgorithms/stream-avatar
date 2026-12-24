@@ -41,3 +41,25 @@ On a laptop that helps every day, double-click `help-at-sign-in.bat`, or run:
 Extras for `help`: `--device NPU` (by itself it takes the NPU when there is one, see [PERFORMANCE.md](PERFORMANCE.md#which-chip-does-the-tracking)), `--limit 40` to use at most 40% of the time.
 
 A wired network is best. On Wi-Fi, sending pictures over and back can cost more time than it saves; the app measures this and uses a lent chip only while a whole picture there and back fits. `python -m streamavatar bench --helper` on the main computer compares both ways.
+
+## Hand tracking over Rigmesh
+
+If both computers are paired through Rigmesh, you can offload just the hand landmark model (`streamavatar.hand_landmarks.v1`) over encrypted RM01 with automatic local fallback:
+
+1. **On the helper computer**, start the loopback hand worker and pass its printed port and token to `rigmesh serve`:
+
+   ```
+   .venv\Scripts\python -m streamavatar hand-worker --device NPU
+   php bin/rigmesh serve --worker streamavatar.hand_landmarks.v1=127.0.0.1:<port>:<token>
+   ```
+
+2. **On the main computer**, start `rigmesh serve` with a local loopback IPC port, then launch Stream Avatar with those environment variables:
+
+   ```
+   php bin/rigmesh serve --ipc-listen 127.0.0.1:<ipc-port> --ipc-token <ipc-token>
+   RIGMESH_IPC_PORT=<ipc-port>
+   RIGMESH_IPC_TOKEN=<ipc-token>
+   RIGMESH_HAND_JPEG=90
+   ```
+
+`RIGMESH_HAND_JPEG` is optional. Leaving it unset sends lossless `SAH1` RGB crops (~150 KB each); setting `90` sends `SAJ1` JPEG crops (~5 KB each) to save LAN bandwidth. If the helper disconnects or times out, tracking falls back to this computer at once.

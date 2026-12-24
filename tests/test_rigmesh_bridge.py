@@ -412,3 +412,22 @@ def test_real_hand_model_jpeg_saj1_parity() -> None:
             assert never_called.calls == 0
             assert wrapped.remote_runs == 1
             assert abs(float(got[1].ravel()[0]) - float(expected[1].ravel()[0])) < 0.05
+
+
+def test_hand_jpeg_quality_env(monkeypatch) -> None:
+    monkeypatch.delenv("RIGMESH_HAND_JPEG", raising=False)
+    assert rigmesh_bridge.hand_jpeg_quality() is None
+    monkeypatch.setenv("RIGMESH_HAND_JPEG", "90")
+    assert rigmesh_bridge.hand_jpeg_quality() == 90
+    for bad in ("0", "101", "-5", "bad", ""):
+        monkeypatch.setenv("RIGMESH_HAND_JPEG", bad)
+        assert rigmesh_bridge.hand_jpeg_quality() is None
+
+
+def test_hand_tracker_honors_rigmesh_hand_jpeg_env(monkeypatch) -> None:
+    monkeypatch.setenv("RIGMESH_HAND_JPEG", "88")
+    client = rigmesh_bridge.PersistentRm01Client("127.0.0.1", 50000, "tok")
+    ht = HandTracker("left", _FakeHandModel(), rigmesh=client)
+    assert ht.model.jpeg_quality == 88
+    ht_override = HandTracker("right", _FakeHandModel(), rigmesh=client, jpeg_quality=95)
+    assert ht_override.model.jpeg_quality == 95
