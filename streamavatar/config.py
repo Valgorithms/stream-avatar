@@ -23,7 +23,7 @@ DEFAULTS = {
         'spout': {'on': True, 'name': 'Stream Avatar'},
         'raw': {'on': True, 'port': 9550},
         'vmc': {'on': False, 'host': '127.0.0.1', 'port': 39539},
-        'vrchat': {'on': False, 'host': '127.0.0.1', 'port': 9000, 'trackers': True, 'elbows': False, 'align': 'stream', 'walk': False, 'face': False},
+        'vrchat': {'on': False, 'host': '127.0.0.1', 'port': 9000, 'trackers': True, 'elbows': False, 'align': 'stream', 'walk': False, 'face': False, 'fingers': False},
         'steamvr': {'on': False, 'host': '127.0.0.1', 'port': 39570, 'headless': False, 'hands': 'auto'},
     },
     'osc_in': {'on': False, 'port': 39600},

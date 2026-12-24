@@ -146,7 +146,8 @@ class Simulation:
         self._close()
         if self.chat and self.report.get('vrchat'):
             time.sleep(0.2)  # what the output says when it is switched off
-            self.report['vrchat']['after'] = {'still_walking': self.chat.status()['still_walking']}
+            after = self.chat.status()
+            self.report['vrchat']['after'] = {'still_walking': after['still_walking'], 'fingers_enabled': after['fingers_enabled']}
         self.report['checks'] = self._checks(self.report)
         self.report['passed'] = all(c['ok'] for c in self.report['checks']) if self.report['checks'] else None
         for x in (self.chat, self.vmt):

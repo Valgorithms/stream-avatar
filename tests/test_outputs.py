@@ -10,7 +10,7 @@ from pythonosc.osc_message import OscMessage
 
 from streamavatar import quat as Q
 from streamavatar.metrics import Metrics
-from streamavatar.motion import BONES, Motion, joints_from
+from streamavatar.motion import BONES, FINGERS, Motion, RELAXED, joints_from
 from streamavatar.oscin import OscIn
 from streamavatar.outputs import message
 from streamavatar.outputs.steamvr import SteamVr, headless_settings
@@ -127,6 +127,73 @@ def test_face_blob(ear):
     b = ear.all()['/tracking/face/v1'][0][0]
     assert len(b) == 102 == len(FACE_KEYS)
     assert b[FACE_KEYS.index('JawOpen')] in (127, 128) and b[FACE_KEYS.index('EyeClosedLeft')] == 255 and b[FACE_KEYS.index('EyeClosedRight')] == 0
+
+
+def test_vrchat_fingers_off_by_default(ear):
+    o = VrChat({**VR, 'port': ear.port, 'trackers': False})
+    m = body({f'leftIndex{j}': Q.axis((0, 0, -1), 1.4) for j in ('Proximal', 'Intermediate', 'Distal')})
+    m.live.update(leftFingers=1.0, rightFingers=1.0)
+    o.send(m)
+    o.stop()
+    r = ear.all()
+    assert not [a for a in r if a.startswith('/avatar/parameters/SA/')]
+
+
+def test_vrchat_fingers_osc_contract(ear):
+    o = VrChat({**VR, 'port': ear.port, 'trackers': False, 'fingers': True})
+    bones = {f'left{f}{j}': Q.axis((0, 0, -1), 1.4) for f in ('Middle', 'Ring', 'Little') for j in ('Proximal', 'Intermediate', 'Distal')}
+    bones |= {f'leftIndex{j}': Q.axis((0, 0, -1), (0.3 + 3.6 * 3 / 7) / 3) for j in ('Proximal', 'Intermediate', 'Distal')}
+    bones |= {f'leftThumb{j}': Q.axis((0, -1, 0), (0.3 + 1.9 * 5 / 7) / 3) for j in ('Metacarpal', 'Proximal', 'Distal')}
+    m = body(bones)
+    m.live.update(leftFingers=1.0, rightFingers=1.0)
+    o.send(m)
+    r = ear.all()
+    assert r['/avatar/parameters/SA/Fingers/Enabled'] == [[True]]
+    assert type(r['/avatar/parameters/SA/Fingers/Enabled'][0][0]) is bool
+    expected_q = {'L': {'Thumb': 5, 'Index': 3, 'Middle': 7, 'Ring': 7, 'Little': 7},
+                  'R': {f: 0 for f in FINGERS}}
+    for tag in ('L', 'R'):
+        for f in FINGERS:
+            fv = r[f'/avatar/parameters/SA/F/{tag}/{f}'][0][0]
+            assert type(fv) is float and 0.0 <= fv <= 1.0
+            q = int(round(fv * 7))
+            assert q == expected_q[tag][f]
+            for bit in (1, 2, 4):
+                bv = r[f'/avatar/parameters/SA/F/{tag}/{f}/{bit}'][0][0]
+                assert type(bv) is bool and bv is bool(q & bit)
+    assert len([a for a in r if a.startswith('/avatar/parameters/SA/F/')]) == 40
+    o.stop()
+    after = ear.all()
+    assert after['/avatar/parameters/SA/Fingers/Enabled'][-1] == [False]
+    assert type(after['/avatar/parameters/SA/Fingers/Enabled'][-1][0]) is bool
+
+
+def test_vrchat_fingers_dedupe_and_gating(ear):
+    o = VrChat({**VR, 'port': ear.port, 'trackers': False, 'fingers': True})
+    q3_bones = {f'leftIndex{j}': Q.axis((0, 0, -1), (0.3 + 3.6 * 3 / 7) / 3) for j in ('Proximal', 'Intermediate', 'Distal')}
+    m = body(dict(RELAXED) | q3_bones)
+    m.live.update(leftFingers=1.0, rightFingers=1.0)
+    o.send(m)
+    ear.all()  # drain initial burst
+    # Identical frame sends nothing
+    o.send(m)
+    assert ear.all() == {}
+    # Changing only bit 1 (q=3 -> q=2) emits only the float and /1 bit
+    m2 = body(dict(RELAXED) | {f'leftIndex{j}': Q.axis((0, 0, -1), (0.3 + 3.6 * 2 / 7) / 3) for j in ('Proximal', 'Intermediate', 'Distal')})
+    m2.live.update(leftFingers=1.0, rightFingers=1.0)
+    o.send(m2)
+    diff = ear.all()
+    assert set(diff) == {'/avatar/parameters/SA/F/L/Index', '/avatar/parameters/SA/F/L/Index/1'}
+    assert diff['/avatar/parameters/SA/F/L/Index/1'] == [[False]]
+    # Untracked left hand (RELAXED bones) and covered right hand emit nothing
+    o2 = VrChat({**VR, 'port': ear.port, 'trackers': False, 'fingers': True})
+    m3 = body(dict(RELAXED))
+    m3.live.update(leftFingers=0.0, rightFingers=1.0)
+    m3.extra = {'covered': ('rightWrist',)}
+    o2.send(m3)
+    assert ear.all() == {}
+    o2.stop()
+    assert ear.all()['/avatar/parameters/SA/Fingers/Enabled'][-1] == [False]
 
 
 def test_vmc_and_back(ear):

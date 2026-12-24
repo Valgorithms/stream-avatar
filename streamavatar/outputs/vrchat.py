@@ -1,14 +1,14 @@
-"""VRChat over OSC: full body trackers (in VR), walking (desktop or VR) and face tracking.
+"""VRChat over OSC: full body trackers (in VR), walking (desktop or VR), face tracking, and optional finger curls.
 
 VRChat uses trackers only in VR. On desktop it takes walking, turning, jumping and face data, not a body.
-Hands are never sent here: with a Quest, its own controllers or hand tracking stay in charge.
+Hands stay off until you opt in with `outputs.vrchat.fingers`, so with a Quest its own controllers or hand tracking stay in charge.
 """
 import time
 
 import numpy as np
 
 from .. import quat as Q
-from ..motion import world_turns
+from ..motion import FINGERS, curl, world_turns
 from . import Osc, message
 
 FACE_KEYS = ('EyeLookOutRight EyeLookInRight EyeLookUpRight EyeLookDownRight EyeLookOutLeft EyeLookInLeft EyeLookUpLeft EyeLookDownLeft EyeClosedRight EyeClosedLeft '
@@ -68,6 +68,8 @@ def u(p):
 # VRChat works out which body part a tracker is from where it is, so any fixed order will do.
 PARTS = (('hips', 'hips', 'hips'), ('leftAnkle', 'leftFoot', 'left foot'), ('rightAnkle', 'rightFoot', 'right foot'), ('chest', 'chest', 'chest'),
          ('leftKnee', 'leftLowerLeg', 'left knee'), ('rightKnee', 'rightLowerLeg', 'right knee'), ('leftElbow', 'leftUpperArm', 'left elbow'), ('rightElbow', 'rightUpperArm', 'right elbow'))
+FINGER_SIDES = (('left', 'L'), ('right', 'R'))
+FINGER_ENABLED = '/avatar/parameters/SA/Fingers/Enabled'
 
 
 class VrChat:
@@ -76,6 +78,9 @@ class VrChat:
     def __init__(self, cfg):
         self.cfg, self.osc, self.frames, self.walk, self.aligned, self.pressed = cfg, Osc(cfg['host'], cfg['port']), 0, Walker(), 0.0, False
         self.axes = {}
+        self._fingers_on = False
+        self._finger_floats = {}
+        self._finger_bits = {}
 
     def send(self, m):
         out = []
@@ -98,6 +103,8 @@ class VrChat:
             out += self._walk(m)
         if self.cfg['face'] and (m.arkit or m.expr):
             out.append(message('/tracking/face/v1', face_blob(m)))
+        if self.cfg.get('fingers'):
+            out += self._fingers(m)
         if out:
             self.osc.bundle(out)
             self.frames += 1
@@ -105,6 +112,33 @@ class VrChat:
     def param(self, name, value):
         """An avatar parameter, such as a toggle."""
         self.osc.send(message(f'/avatar/parameters/{name}', value))
+
+    def _fingers(self, m):
+        covered = m.extra.get('covered', ())
+        active = [(side, tag) for side, tag in FINGER_SIDES if m.live.get(f'{side}Fingers', 0) >= 0.5 and f'{side}Wrist' not in covered]
+        if not active:
+            return []
+        out = []
+        if not self._fingers_on:
+            self._fingers_on = True
+            out.append(message(FINGER_ENABLED, True))
+        for side, tag in active:
+            for f in FINGERS:
+                c = float(np.clip(curl(m, side, f), 0.0, 1.0))
+                key = (tag, f)
+                prev_f = self._finger_floats.get(key)
+                if prev_f is None or abs(c - prev_f) > 0.005 or (c in (0.0, 1.0) and prev_f != c):
+                    self._finger_floats[key] = c
+                    out.append(message(f'/avatar/parameters/SA/F/{tag}/{f}', c))
+                q = int(round(c * 7))
+                prev_q = self._finger_bits.get(key)
+                if prev_q != q:
+                    for bit in (1, 2, 4):
+                        b = bool(q & bit)
+                        if prev_q is None or b != bool(prev_q & bit):
+                            out.append(message(f'/avatar/parameters/SA/F/{tag}/{f}/{bit}', b))
+                    self._finger_bits[key] = q
+        return out
 
     def _walk(self, m):
         a, jump = self.walk.step(m, time.monotonic())
@@ -121,12 +155,17 @@ class VrChat:
         return out
 
     def status(self):
-        return {'output': 'VRChat', 'address': '%s:%d' % self.osc.to, 'state': 'sending' if self.frames else 'waiting for a whole body', 'on': True, 'frames': self.frames}
+        waiting = 'waiting for a whole body' if self.cfg.get('trackers') else 'waiting for tracking'
+        return {'output': 'VRChat', 'address': '%s:%d' % self.osc.to, 'state': 'sending' if self.frames else waiting, 'on': True, 'frames': self.frames}
 
     def stop(self):
         # An axis left at 1 would keep the avatar walking, so let go of everything.
+        resets = [*(message(f'/input/{k}', 0.0) for k in ('Vertical', 'Horizontal', 'LookHorizontal')), message('/input/Jump', 0)]
+        if self.cfg.get('fingers') or self._fingers_on:
+            resets.append(message(FINGER_ENABLED, False))
+            self._fingers_on = False
         for _ in range(2):
-            self.osc.send(*[message(f'/input/{k}', 0.0) for k in ('Vertical', 'Horizontal', 'LookHorizontal')], message('/input/Jump', 0))
+            self.osc.send(*resets)
         self.osc.close()
 
 

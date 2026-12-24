@@ -58,6 +58,7 @@ Most of these are on the control page. All are in `data/settings.json`, and can 
 | `outputs.vrchat.align` | `"stream"` | Keep the trackers lined up with the headset all the time, once, or never. One of `stream`, `once`, `off`. |
 | `outputs.vrchat.walk` | `false` | Walk by marching on the spot. |
 | `outputs.vrchat.face` | `false` | Send face movement. |
+| `outputs.vrchat.fingers` | `false` | Send finger curls over OSC avatar parameters. |
 | `outputs.steamvr.on` | `false` | Trackers in SteamVR through Virtual Motion Tracker. |
 | `outputs.steamvr.host` | `"127.0.0.1"` | Where SteamVR runs. |
 | `outputs.steamvr.port` | `39570` | VMT's port. 1024 to 65535. |
