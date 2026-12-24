@@ -254,3 +254,161 @@ def test_hand_tracker_falls_back_on_auth_corrupt_and_cooldown() -> None:
         assert seen == [rigmesh_bridge.HAND_WORKLOAD_ID]
     finally:
         srv.close()
+
+
+def test_rigmesh_hand_server_loopback_only() -> None:
+    from streamavatar.rigmesh_worker import HandWorkloadHandler, RigmeshHandServer
+
+    handler = HandWorkloadHandler(model=_FakeHandModel(0.9))
+    with pytest.raises(ValueError):
+        RigmeshHandServer(handler, "tok", host="0.0.0.0")
+    with pytest.raises(ValueError):
+        RigmeshHandServer(handler, "")
+
+
+def test_rigmesh_hand_server_status_auth_and_unsupported_workload() -> None:
+    from streamavatar.rigmesh_worker import HandWorkloadHandler, RigmeshHandServer
+
+    handler = HandWorkloadHandler(model=_FakeHandModel(0.91))
+    with RigmeshHandServer(handler, "secret-tok", host="127.0.0.1", port=0) as srv:
+        good = rigmesh_bridge.create_client("127.0.0.1", srv.port, "secret-tok", timeout=2.0)
+        bad = rigmesh_bridge.create_client("127.0.0.1", srv.port, "wrong", timeout=2.0)
+        assert good is not None and bad is not None
+
+        st = good.status()
+        assert st["ok"] is True
+        assert st["workload_id"] == rigmesh_bridge.HAND_WORKLOAD_ID
+        assert st["device"] == "CPU"
+        assert st["runs"] == 0
+
+        with pytest.raises(RuntimeError, match="unauthorized"):
+            bad.status()
+        with pytest.raises(RuntimeError, match="unsupported workload"):
+            good.request("run", {"workload_id": "unknown.v1"}, b"")
+
+        local = _FakeHandModel(0.55)
+        wrapped = rigmesh_bridge.wrap_hand_model(local, good, workload_id="unknown.v1", cooldown_s=0.0)
+        out = wrapped.picture(np.zeros((224, 224, 3), dtype=np.uint8))
+        assert float(out[1].ravel()[0]) == pytest.approx(0.55)
+        assert local.calls == 1
+        assert wrapped.fallback_runs == 1
+
+
+def test_hand_tracker_end_to_end_with_real_hand_model_over_rm01() -> None:
+    from streamavatar import models
+    from streamavatar.rigmesh_worker import HandWorkloadHandler, RigmeshHandServer
+    from streamavatar.runtime import Model
+
+    real_model = Model(models.path("hand", "hand_landmarks_detector.tflite"), None, "CPU", 1)
+    rng = np.random.default_rng(123)
+    crop = rng.integers(0, 255, size=(224, 224, 3), dtype=np.uint8)
+    expected = real_model.picture(crop)
+
+    handler = HandWorkloadHandler(model=real_model)
+    with RigmeshHandServer(handler, "real-tok", host="127.0.0.1", port=0) as srv:
+        client = rigmesh_bridge.create_client("127.0.0.1", srv.port, "real-tok", timeout=5.0)
+        assert client is not None
+        never_called = _FakeHandModel(score=0.11)
+        metrics = Metrics()
+        wrapped = rigmesh_bridge.wrap_hand_model(never_called, client, metrics=metrics)
+        got = wrapped.picture(crop)
+
+        assert never_called.calls == 0
+        assert wrapped.remote_runs == 1
+        assert wrapped.last_executed_on == "rigmesh:CPU"
+        assert handler.runs == 1
+        assert metrics.counts["hand done on rigmesh"] == 1
+        for a, b in zip(got, expected):
+            assert np.allclose(a, b, atol=1e-5)
+
+
+def test_hand_crop_jpeg_saj1_round_trip() -> None:
+    yy, xx = np.mgrid[0:224, 0:224]
+    crop = np.stack([xx % 256, yy % 256, ((xx + yy) // 2) % 256], axis=-1).astype(np.uint8)
+    raw_sah1 = rigmesh_bridge.encode_hand_crop(crop)
+    raw_saj1 = rigmesh_bridge.encode_hand_crop(crop, jpeg_quality=90)
+    assert raw_saj1[:4] == rigmesh_bridge.HAND_JPEG_MAGIC
+    assert len(raw_saj1) < 40_000 < len(raw_sah1)
+    dec = rigmesh_bridge.decode_hand_crop(raw_saj1)
+    assert dec.shape == (224, 224, 3) and dec.dtype == np.uint8
+    assert float(np.abs(dec.astype(float) - crop.astype(float)).mean()) < 3.0
+    with pytest.raises(ValueError):
+        rigmesh_bridge.decode_hand_crop(rigmesh_bridge.HAND_JPEG_MAGIC + b"not-a-jpeg")
+    with pytest.raises(ValueError):
+        rigmesh_bridge.encode_hand_crop(crop, jpeg_quality=0)
+
+
+def test_persistent_client_reuses_connection_and_supports_concurrency() -> None:
+    from streamavatar.rigmesh_worker import HandWorkloadHandler, RigmeshHandServer
+
+    handler = HandWorkloadHandler(model=_FakeHandModel(0.88))
+    crop = np.zeros((224, 224, 3), dtype=np.uint8)
+    with RigmeshHandServer(handler, "keep-tok", host="127.0.0.1", port=0) as srv:
+        with rigmesh_bridge.PersistentRm01Client("127.0.0.1", srv.port, "keep-tok", timeout=2.0) as client:
+            wrapped = rigmesh_bridge.wrap_hand_model(_FakeHandModel(0.1), client)
+            for _ in range(5):
+                out = wrapped.picture(crop)
+                assert float(out[1].ravel()[0]) == pytest.approx(0.88)
+            assert srv.connections_accepted == 1
+            assert client.connects == 1
+            assert handler.runs == 5
+
+        errors: list[Exception] = []
+
+        def run_hand() -> None:
+            try:
+                with rigmesh_bridge.PersistentRm01Client("127.0.0.1", srv.port, "keep-tok", timeout=2.0) as c:
+                    w = rigmesh_bridge.wrap_hand_model(_FakeHandModel(0.1), c)
+                    for _ in range(5):
+                        out = w.picture(crop)
+                        assert float(out[1].ravel()[0]) == pytest.approx(0.88)
+            except Exception as exc:
+                errors.append(exc)
+
+        t1 = threading.Thread(target=run_hand)
+        t2 = threading.Thread(target=run_hand)
+        t1.start()
+        t2.start()
+        t1.join(timeout=5.0)
+        t2.join(timeout=5.0)
+        assert not errors
+        assert handler.runs == 15
+
+
+def test_persistent_client_reconnects_against_oneshot_server() -> None:
+    remote_out = _synthetic_hand_outputs(0.94)
+    srv, port, seen = _start_hand_mock_ipc("one-tok", lambda _wid, _p: rigmesh_bridge.encode_hand_result(remote_out))
+    try:
+        local = _FakeHandModel(score=0.22)
+        crop = np.zeros((224, 224, 3), dtype=np.uint8)
+        with rigmesh_bridge.PersistentRm01Client("127.0.0.1", port, "one-tok", timeout=2.0) as client:
+            wrapped = rigmesh_bridge.wrap_hand_model(local, client)
+            for _ in range(3):
+                out = wrapped.picture(crop)
+                assert float(out[1].ravel()[0]) == pytest.approx(0.94)
+            assert wrapped.remote_runs == 3
+            assert local.calls == 0
+            assert client.connects == 3
+            assert len(seen) == 3
+    finally:
+        srv.close()
+
+
+def test_real_hand_model_jpeg_saj1_parity() -> None:
+    from streamavatar import models
+    from streamavatar.rigmesh_worker import HandWorkloadHandler, RigmeshHandServer
+    from streamavatar.runtime import Model
+
+    real_model = Model(models.path("hand", "hand_landmarks_detector.tflite"), None, "CPU", 1)
+    yy, xx = np.mgrid[0:224, 0:224]
+    crop = np.stack([xx % 256, yy % 256, ((xx ^ yy) % 256)], axis=-1).astype(np.uint8)
+    expected = real_model.picture(crop)
+
+    with RigmeshHandServer(HandWorkloadHandler(model=real_model), "jpg-tok", host="127.0.0.1", port=0) as srv:
+        with rigmesh_bridge.PersistentRm01Client("127.0.0.1", srv.port, "jpg-tok", timeout=5.0) as client:
+            never_called = _FakeHandModel(score=0.11)
+            wrapped = rigmesh_bridge.wrap_hand_model(never_called, client, jpeg_quality=92)
+            got = wrapped.picture(crop)
+            assert never_called.calls == 0
+            assert wrapped.remote_runs == 1
+            assert abs(float(got[1].ravel()[0]) - float(expected[1].ravel()[0])) < 0.05
