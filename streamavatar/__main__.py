@@ -131,10 +131,20 @@ def help_(argv):
     p.add_argument('--model', default='full', choices=('lite', 'full', 'heavy'), help='the body model to load first; the main computer asks for the one it needs')
     p.add_argument('--once', type=float, nargs='?', const=30, metavar='MINUTES', help='for one test: end when the main computer has gone, or when it doesn\'t turn up in this time (30), and don\'t remember the pairing')
     a = p.parse_args(argv)
+    from .autostart import process
     from .link import Worker
+    if not a.once and process():
+        sys.exit('This computer already helps, with no window. Nothing more is needed. To look or to turn that off, use help-at-sign-in.bat.')
     w = Worker(*_who(a), keep=not a.once, once=60 * a.once if a.once else None, device=a.device, limit=a.limit, size=a.model)
     print(f'Lending: {w.device}', flush=True)
     _serve(w)
+
+
+def autostart(argv):
+    p = argparse.ArgumentParser(prog='streamavatar autostart', description='Let this computer\'s helper start by itself, with no window, when you sign in to Windows.')
+    p.add_argument('what', nargs='?', choices=('on', 'off', 'status', 'stop', 'start'), help='on, off or status. stop and start: for now only, the sign-in stays as it is. Left out, it asks you')
+    from .autostart import main
+    main(p.parse_args(argv).what)
 
 
 def track(argv):
@@ -301,7 +311,7 @@ def check_project(argv):
         sys.exit(str(e))
 
 
-COMMANDS = {'check-project': check_project, 'help': help_, 'track': track, 'screen': screen, 'mcp': mcp, 'bench': bench, 'docs': docs, 'simulate': simulate, 'steamvr': steamvr}
+COMMANDS = {'check-project': check_project, 'help': help_, 'autostart': autostart, 'track': track, 'screen': screen, 'mcp': mcp, 'bench': bench, 'docs': docs, 'simulate': simulate, 'steamvr': steamvr}
 
 
 def main():

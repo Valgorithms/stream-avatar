@@ -102,7 +102,7 @@ def test_the_first_guide_names_real_buttons():
     theirs = {'How it works:', 'Python 3.13', 'Code', 'Download ZIP', 'Extract All', 'More info', 'Run anyway', 'Leave it open.', 'You should see three windows:', 'You should see', 'Sources', '+', 'OK', 'Composite mode', 'Default',
               'Premultiplied Alpha', 'Opaque', 'Stream Avatar', 'Local File', 'Input', 'Input Format', 'Restart playback when source becomes active', 'Reconnect Delay', 'Start Recording', 'The voice is ahead of the avatar?', 'Edit',
               'Advanced Audio Properties', 'Sync Offset', 'VRM', "First, read the terms of the avatar and its clothes.", 'Add to VCC', 'Packages', 'Add Repository', 'Manage Project', 'SoulFlame VRM Exporter', 'Capture', 'Menu', 'Export', 'Copy as path', 'Start', 'Check, before you go live',
-              'Go live', 'Start Streaming', 'Stop', 'Stop Streaming', 'Get a newer version:', 'Run setup.bat first', 'Settings', 'Privacy & security', 'Camera', 'Restart', 'NPU', 'main computer', 'Once', 'private networks', 'Every day after that',
+              'Go live', 'Start Streaming', 'Stop', 'Stop Streaming', 'Get a newer version:', 'Run setup.bat first', 'Settings', 'Privacy & security', 'Camera', 'Restart', 'NPU', 'main computer', 'Once', 'private networks', 'Every day after that', 'Or let it start by itself',
               'The page says that the laptop is not used?', 'Network & internet', 'Wi-Fi', 'Network band', 'Advanced network settings', 'Disable', 'Enable', 'Options', 'OSC', 'Enabled', 'Way A in OBS.', 'Way B in OBS on Windows.', 'Part 5 from start to finish',
               'A real webcam and microphone.', 'VRChat running at the same time.'}
     bold = set(re.findall(r'\*\*(.+?)\*\*', text('docs/START_HERE.md')))
@@ -110,6 +110,7 @@ def test_the_first_guide_names_real_buttons():
     for x in ours:
         assert x in bold and x in page, x
     assert 'Run setup.bat first' in batch and 'Ready. Double-click start.bat.' in batch and '`Ready. Double-click start.bat.`' in text('docs/START_HERE.md')
+    assert "'Starts at sign-in:  '" in text('streamavatar/autostart.py') and "'Main computer:      '" in text('streamavatar/autostart.py')
     assert 'Lending: {w.device}' in text('streamavatar/__main__.py') and "print('Connected.'" in text('streamavatar/link.py')
 
 

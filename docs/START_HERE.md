@@ -203,6 +203,13 @@ Call the computer with OBS and the webcam the **main computer**.
 2. Double-click `help-main-computer.bat` there. It needs no code any more.
 3. To stop, close its black window.
 
+**Or let it start by itself**
+
+1. On the laptop, close the black window of `help-main-computer.bat` if it is open.
+2. Double-click `help-at-sign-in.bat`. If it asks for a pairing code, take it from the main computer's control page.
+
+**You should see** `Starts at sign-in:  yes` and `Main computer:      connected`. From then on, the laptop helps as soon as you sign in to Windows, with no window. It has to be on, awake and signed in; the screen may be locked. Double-click the same file to look, or type `off` there to turn it off.
+
 If the laptop falls asleep or its Wi-Fi drops, the main computer does the work itself, and the avatar keeps moving.
 
 **The page says that the laptop is not used?** Its Wi-Fi is most likely too slow at the moment. Laptops often move from the fast 6 GHz band to the slower 5 GHz one after they reconnect. In one test, a picture took 20 ms on 6 GHz and 33 ms on 5 GHz, and only the first was quick enough.

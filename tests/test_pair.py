@@ -73,7 +73,7 @@ def test_an_unpaired_computer_says_what_it_needs(tmp_path, port):
 def test_finds_the_main_computer_again_at_a_new_address(monkeypatch, tmp_path, until):
     monkeypatch.setenv('STREAMAVATAR_HOME', str(tmp_path))
     code, at = L.new_code(), {}
-    monkeypatch.setattr(L, 'find', lambda wait: at.get('now'))
+    monkeypatch.setattr(L, 'find', lambda wait, listen=True: at.get('now'))
 
     class Main:
         metrics = Metrics()

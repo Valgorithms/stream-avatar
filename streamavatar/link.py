@@ -16,6 +16,7 @@ import os
 import queue
 import re
 import secrets
+import select
 import socket
 import struct
 import sys
@@ -32,7 +33,8 @@ from . import models, runtime
 from .priority import Mark, full_speed
 
 MAGIC = b'SAV1'
-BEACON = 8767
+ASK = b'SAV?'
+PORT, BEACON = 8766, 8767
 LIMIT = 24 << 20
 SLOW = 28  # ms for a whole picture, when nothing better is known; a helper that takes longer is no help
 LATE = 0.08  # seconds before an answer is given up
@@ -403,6 +405,7 @@ class LinkServer:
         threading.Thread(target=self._accept, name='link', daemon=True).start()
         if host != '127.0.0.1':
             threading.Thread(target=self._beacon, name='link beacon', daemon=True).start()
+            threading.Thread(target=self._here, name='link answers', daemon=True).start()
 
     def _accept(self):
         while not self._stop:
@@ -422,6 +425,23 @@ class LinkServer:
                 s.close()
                 continue
             threading.Thread(target=self._serve, args=(s, a[0]), name='link peer', daemon=True).start()
+
+    def _here(self):
+        """Answers a helper that asks where the main computer is, with what the beacon says to everybody anyway."""
+        text = MAGIC + json.dumps({'name': socket.gethostname(), 'port': self.port}).encode()
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.bind(('', self.port))
+                s.settimeout(1)
+                while not self._stop:
+                    try:
+                        d, a = s.recvfrom(64)
+                        if d == ASK:
+                            s.sendto(text, a)
+                    except OSError:  # nobody asked, or whoever did is gone
+                        pass
+        except OSError:  # something else has the port: the beacon is still there
+            pass
 
     def _beacon(self):
         text = MAGIC + json.dumps({'name': socket.gethostname(), 'port': self.port}).encode()
@@ -546,21 +566,46 @@ class LinkServer:
 
 # ---- the other computers
 
-def find(wait=5):
-    """Listen for the main computer announcing itself."""
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    s.bind(('', BEACON))
-    s.settimeout(wait)
+def find(wait=5, listen=True):
+    """(address, port) of the main computer. Asks for it on every network, since a firewall lets the answer to a question in.
+    listen: also wait for its own calls, for which this computer's firewall may need your permission."""
+    ears, asks = [], []
+    if listen:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        ears.append(s)
+        try:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.bind(('', BEACON))
+        except OSError:
+            ears.pop().close()
+    for here, to in ways_out():
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            s.bind((here, 0))
+            asks.append((s, to))
+        except OSError:
+            s.close()
+    end, again = time.monotonic() + wait, 0.0
     try:
-        while True:
-            d, a = s.recvfrom(512)
-            if d.startswith(MAGIC):
-                return a[0], int(json.loads(d[4:])['port'])
-    except (TimeoutError, ValueError, KeyError):
+        while (now := time.monotonic()) < end:
+            if now >= again:
+                again = now + 1
+                for s, to in asks:
+                    try:
+                        s.sendto(ASK, (to, PORT))
+                    except OSError:
+                        pass
+            for s in select.select(ears + [s for s, _ in asks], [], [], min(0.25, end - now))[0]:
+                try:
+                    d, a = s.recvfrom(512)
+                    if d.startswith(MAGIC):
+                        return a[0], int(json.loads(d[4:])['port'])
+                except (OSError, ValueError, KeyError, TypeError):  # not the main computer, or nobody at that address
+                    pass
         return None
     finally:
-        s.close()
+        [s.close() for s in ears + [s for s, _ in asks]]
 
 
 def hardware():
@@ -594,15 +639,26 @@ def paired():
         return None
 
 
+def remember(host, port, code):
+    p = os.path.join(models.root(), 'paired.json')
+    try:
+        with open(p + '.new', 'w', encoding='utf-8') as f:
+            json.dump({'host': host, 'port': port, 'code': code}, f)
+        os.chmod(p + '.new', 0o600)
+        os.replace(p + '.new', p)
+    except OSError:
+        pass
+
+
 class Helper:
     """Base for the programs that join a main computer. Reconnects for as long as it runs.
 
     Without a host it looks for the main computer, also again when that got a new address. keep: remember the pairing.
     once: seconds to wait for the main computer; the program ends when that has gone again."""
-    role = 'worker'
+    role, listen = 'worker', True
 
     def __init__(self, host, port, code, name=None, keep=False, once=None):
-        self.host, self.port, self.code, self.name = host, port or 8766, code, name or socket.gethostname()
+        self.host, self.port, self.code, self.name = host, port or PORT, code, name or socket.gethostname()
         self.pipe, self._stop, self.state, self.look, self.keep, self.last = None, False, 'starting', not host, keep, None
         self.once = once
         old = paired() if self.look else None
@@ -613,23 +669,13 @@ class Helper:
         return {'role': self.role, 'name': self.name, 'hardware': hardware(), 'line': remembered(line(self.pipe.s))}
 
     def _find(self):
-        f = find(2.5)
+        f = find(2.5, self.listen)
         if f:
             if f[0] != self.host:
                 print(f'Found the main computer at {f[0]}.', flush=True)
             self.host, self.port = f
         elif not self.host:
             raise Broken('Waiting for the main computer. It has to run Stream Avatar with "Let my other computers join" ticked.')
-
-    def _remember(self):
-        p = os.path.join(models.root(), 'paired.json')
-        try:
-            with open(p + '.new', 'w', encoding='utf-8') as f:
-                json.dump({'host': self.host, 'port': self.port, 'code': self.code}, f)
-            os.chmod(p + '.new', 0o600)
-            os.replace(p + '.new', p)
-        except OSError:
-            pass
 
     def run(self):
         wait, start = 0.5, time.monotonic()
@@ -647,7 +693,7 @@ class Helper:
                 s.settimeout(6)
                 self.state, wait = 'connected', 0.5
                 if self.keep:
-                    self._remember()
+                    remember(self.host, self.port, self.code)
                 stay_awake(True)
                 self.joined()
                 if first is not None:  # an older main computer doesn't say

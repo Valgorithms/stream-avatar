@@ -22,6 +22,8 @@
 - The pairing code shows as soon as you let other computers join. It stayed empty until the page was opened again.
 - Other computers find this one on every network it is on. Before, a VPN program could swallow the call.
 - An avatar window that is closed by mistake opens again, so OBS doesn't freeze.
+- `help-at-sign-in.bat` and `autostart on`, `status` and `off`: a laptop's helper starts by itself when you sign in to Windows, with no window and no administrator. It waits for the network, the main computer and the NPU.
+- A helper asks for the main computer on every network and no longer only waits for its call, which a firewall can keep out.
 - Preset and guide for VRChat on one computer with tracking on a laptop's NPU.
 - `/ws/pose` gives every pose to your own programs, with a guide.
 - `bench --helper --code` and `help --once --code` test two computers with a code for that one test, before they are paired.
