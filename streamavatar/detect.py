@@ -181,7 +181,10 @@ class Hand:
 class HandTracker(Ahead):
     """Follows one hand. The first cut-out comes from the body's wrist, so no separate hand finder is needed."""
 
-    def __init__(self, side, model):
+    def __init__(self, side, model, rigmesh=None, metrics=None):
+        if rigmesh is not None:
+            from . import rigmesh_bridge
+            model = rigmesh_bridge.wrap_hand_model(model, rigmesh, metrics=metrics)
         self.side, self.model, self.roi, self.runs = side, model, None, 0
         self.last, self.small, self.reused = None, None, 0
         self.i = (15, 19, 17) if side == 'left' else (16, 20, 18)
