@@ -5,7 +5,7 @@ from . import quat as Q
 from .detect import FACE_NAMES
 from .filters import Gate, OneEuro
 from .infer import Legs, Still
-from .motion import FINGERS, Motion, joints_from
+from .motion import FINGERS, Motion, joints_from, relaxed
 
 X, Y, Z = np.eye(3)
 NARROW = (0.55, 0.85)  # hips, shoulders
@@ -13,6 +13,10 @@ LEGS = (('thigh', ((23, 25, (25, 27, 29, 31)), (24, 26, (26, 28, 30, 32)))), ('s
 FLIP = np.array([1.0, -1.0, -1.0])  # camera space (x right, y down, z away) to ours (y up, z towards the camera)
 SIDES = {'left': dict(sh=11, el=13, wr=15, pk=17, ix=19, hip=23, kn=25, an=27, heel=29, toe=31, sign=1.0),
          'right': dict(sh=12, el=14, wr=16, pk=18, ix=20, hip=24, kn=26, an=28, heel=30, toe=32, sign=-1.0)}
+FINGER_HOLD = 0.45       # seconds to hold & gently decay fingers on brief occlusion
+FINGER_HOLD_FLAT = 0.08  # brief flat hold before decaying toward relaxed
+FINGER_DECAY_TAU = 0.30  # exponential decay time constant toward relaxed pose
+DIP_PIP_RATIO = 0.67     # anatomical DIP/PIP flexion coupling ratio
 _IX = {n: i for i, n in enumerate(FACE_NAMES)}
 
 
@@ -245,7 +249,8 @@ class Solver:
         q_up = Q.align(rest, -Y * sign, up, n)
         q_lo = Q.align(rest, -Y * sign, fore, n)
         q_hand = q_lo
-        if hand is not None and self.gates[s](hand.score, t):
+        hand_ok = self.gates[s](hand.score if hand is not None else 0.0, t)
+        if hand is not None and hand_ok:
             h = hand.world * FLIP
             h = h @ self._level_matrix().T
             q_hand = _palm(h[9] - h[0], h[5] - h[0], h[17] - h[0], rest, sign)
@@ -272,12 +277,27 @@ class Solver:
     def _fingers(self, m, t, s, hand, _):
         ok = hand is not None and self.gates[s].state
         if not ok:
+            held = self.last_fingers.get(s)
+            if held is None:
+                return
+            last_t, last_bones = held
+            age = t - last_t
+            if age < 0 or age > FINGER_HOLD:
+                self.last_fingers.pop(s, None)
+                return
+            alpha = float(1.0 - np.exp(-max(0.0, age - FINGER_HOLD_FLAT) / FINGER_DECAY_TAU))
+            for b, q_held in last_bones.items():
+                m.bones[b] = Q.slerp(q_held, relaxed(b), alpha) if alpha > 0.001 else q_held
+            m.live[s + 'Fingers'] = float(1.0 - 0.5 * (age / FINGER_HOLD))
             return
-        h = self.f_hand[s](hand.world * FLIP, t)  # only the hand's own shape matters here
+        conf = float(smooth(hand.score, 0.45, 0.92))
+        trust = np.full(21, 0.25 + 0.75 * conf)
+        h = self.f_hand[s](hand.world * FLIP, t, trust)  # only the hand's own shape matters here
         sign = SIDES[s]['sign']
         q = _palm(h[9] - h[0], h[5] - h[0], h[17] - h[0], X * sign, sign)
         inv = Q.to_matrix(Q.conj(q))
         p = (h - h[0]) @ inv.T  # hand flat, palm down, fingers along +-X
+        bones = {}
         for f, name in enumerate(FINGERS):
             j = [1 + 4 * f + k for k in range(4)]
             seg = [Q.unit(p[b] - p[a]) for a, b in zip([j[0], j[1], j[2]], [j[1], j[2], j[3]])]
@@ -286,15 +306,25 @@ class Solver:
                 q0 = Q.scale(Q.between(base, seg[0]), 0.8, 0.8)
                 bends = [Q.axis((0, -sign, 0), np.clip(_ang(seg[0], seg[1]), 0, 1.0)), Q.axis((0, -sign, 0), np.clip(_ang(seg[1], seg[2]), 0, 1.3))]
                 for b, v in zip(('Metacarpal', 'Proximal', 'Distal'), [q0] + bends):
-                    m.bones[f'{s}Thumb{b}'] = v
+                    key = f'{s}Thumb{b}'
+                    m.bones[key] = bones[key] = v
                 continue
             d = seg[0] * (sign, 1, 1)
             curl = np.arctan2(-d[1], d[0])
             curl = float(np.clip(curl if curl > -1.2 else np.pi, -0.35, 1.75))
             spread = float(np.clip(np.arctan2(d[2], max(0.25, np.hypot(d[0], d[1]))), -0.35, 0.35)) * (1 - smooth(curl, 0.6, 1.3))
-            m.bones[f'{s}{name}Proximal'] = Q.mul(Q.axis((0, -sign, 0), spread), Q.axis((0, 0, -sign), curl))
-            m.bones[f'{s}{name}Intermediate'] = Q.axis((0, 0, -sign), np.clip(_ang(seg[0], seg[1]), 0, 1.9))
-            m.bones[f'{s}{name}Distal'] = Q.axis((0, 0, -sign), np.clip(_ang(seg[1], seg[2]), 0, 1.4))
+            pip = float(np.clip(_ang(seg[0], seg[1]), 0.0, 1.9))
+            raw_dip = float(np.clip(_ang(seg[1], seg[2]), 0.0, 1.4))
+            coupled_dip = float(np.clip(DIP_PIP_RATIO * pip, 0.0, 1.4))
+            w_conf = 0.55 * (1.0 - conf)
+            w_err = 0.45 * float(smooth(abs(raw_dip - coupled_dip), 0.35, 0.85))
+            w = min(0.75, w_conf + (1.0 - w_conf) * w_err)
+            dip = raw_dip * (1.0 - w) + coupled_dip * w
+            kp, ki, kd = f'{s}{name}Proximal', f'{s}{name}Intermediate', f'{s}{name}Distal'
+            m.bones[kp] = bones[kp] = Q.mul(Q.axis((0, -sign, 0), spread), Q.axis((0, 0, -sign), curl))
+            m.bones[ki] = bones[ki] = Q.axis((0, 0, -sign), pip)
+            m.bones[kd] = bones[kd] = Q.axis((0, 0, -sign), dip)
+        self.last_fingers[s] = (t, bones)
         m.live[s + 'Fingers'] = 1.0
 
     def _leg(self, m, s, i, w, q_hips):
