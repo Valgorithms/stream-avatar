@@ -67,10 +67,15 @@ class Body:
 
 
 class PoseTracker:
-    def __init__(self, size='full', device='CPU', threads=1, refine=True):
+    def __init__(self, size='full', device='CPU', threads=1, refine=True, rigmesh=None, metrics=None, jpeg_quality=None):
         kind = f'pose_{size}'
         self.finder = Model(models.path(kind, 'pose_detector.tflite'), None, device, threads)
-        self.marks = Model(models.path(kind, 'pose_landmarks_detector.tflite'), [0, 1, 3, 4] if refine else [0, 1, 4], device, threads)
+        marks = Model(models.path(kind, 'pose_landmarks_detector.tflite'), [0, 1, 3, 4] if refine else [0, 1, 4], device, threads)
+        if rigmesh is not None:
+            from . import rigmesh_bridge
+            q = rigmesh_bridge.hand_jpeg_quality() if jpeg_quality is None else jpeg_quality
+            marks = rigmesh_bridge.wrap_model('pose', marks, rigmesh, metrics=metrics, jpeg_quality=q)
+        self.marks = marks
         self.refine, self.roi, self.anchors, self.finds, self.runs = refine, None, _anchors(), 0, 0
         self.hold, self.last, self.lost = False, None, 0.0  # hold: after losing someone, wait for them near the same place
 
@@ -256,8 +261,13 @@ class Face:
 
 
 class FaceTracker(Ahead):
-    def __init__(self, device='CPU', threads=1):
-        self.marks = Model(models.path('face', 'face_landmarks_detector.tflite'), None, device, threads)
+    def __init__(self, device='CPU', threads=1, rigmesh=None, metrics=None, jpeg_quality=None):
+        marks = Model(models.path('face', 'face_landmarks_detector.tflite'), None, device, threads)
+        if rigmesh is not None:
+            from . import rigmesh_bridge
+            q = rigmesh_bridge.hand_jpeg_quality() if jpeg_quality is None else jpeg_quality
+            marks = rigmesh_bridge.wrap_model('face', marks, rigmesh, metrics=metrics, jpeg_quality=q)
+        self.marks = marks
         self.shapes = Model(models.path('face', 'face_blendshapes.tflite'), None, 'CPU', 1)  # tiny: moving it to a GPU costs more than it saves
         self.roi, self.runs = None, 0
 

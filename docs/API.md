@@ -337,7 +337,7 @@ POST /api/v1/preset
 
 ### `change_settings`
 
-Change settings, for example {"tracking": {"smoothing": 1.5}}. Checked, saved, recorded, and undoable. "control", "link", "chat", "phones", "subtitles" and "hotkeys" are for the person only.
+Change settings, for example {"tracking": {"smoothing": 1.5}}. Checked, saved, recorded, and undoable. "control", "link", "rigmesh", "chat", "phones", "subtitles" and "hotkeys" are for the person only.
 
 | Field | Type | Needed | Meaning |
 |---|---|---|---|

@@ -341,7 +341,46 @@ def hand_worker(argv):
         done()
 
 
-COMMANDS = {'check-project': check_project, 'help': help_, 'autostart': autostart, 'track': track, 'screen': screen, 'mcp': mcp, 'bench': bench, 'docs': docs, 'simulate': simulate, 'steamvr': steamvr, 'hand-worker': hand_worker}
+def worker(argv):
+    import secrets
+    p = argparse.ArgumentParser(prog='streamavatar worker', description='Run a loopback-only RM01 worker for pose, face, and hand landmark workloads.')
+    p.add_argument('--workloads', default='pose,face,hand', help='comma-separated workloads: pose,face,hand, all, or hand')
+    p.add_argument('--device', default='auto', help='OpenVINO device: auto, CPU, GPU, or NPU')
+    p.add_argument('--pose-size', default='full', choices=('lite', 'full', 'heavy'), help='pose landmark model size')
+    p.add_argument('--port', type=int, default=0, help='TCP port on 127.0.0.1 (0 picks a free port)')
+    p.add_argument('--token', default=None, help='shared RM01 auth token (defaults to RIGMESH_IPC_TOKEN or generated)')
+    p.add_argument('--threads', type=int, default=1, help='CPU inference threads')
+    a = p.parse_args(argv)
+    from .rigmesh_worker import MultiWorkloadHandler, RigmeshWorkerServer
+    device = a.device
+    if device == 'auto':
+        try:
+            from .runtime import devices
+            found = devices()
+            device = found[0]['id'] if found else 'CPU'
+        except Exception:
+            device = 'CPU'
+    token = a.token or os.environ.get('RIGMESH_IPC_TOKEN') or secrets.token_urlsafe(24)
+    generated = not (a.token or os.environ.get('RIGMESH_IPC_TOKEN'))
+    handler = MultiWorkloadHandler(workloads=a.workloads, device=device, pose_size=a.pose_size, threads=a.threads)
+    srv = RigmeshWorkerServer(handler, token=token, host='127.0.0.1', port=a.port).start()
+    print(f'RIGMESH_IPC_PORT={srv.port}', flush=True)
+    if generated:
+        print(f'RIGMESH_IPC_TOKEN={token}', flush=True)
+    print(f'device={handler.device}', flush=True)
+    print(f'workloads={",".join(handler.workloads)}', flush=True)
+    done = leave_cleanly()
+    try:
+        while True:
+            time.sleep(0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.stop()
+        done()
+
+
+COMMANDS = {'check-project': check_project, 'help': help_, 'autostart': autostart, 'track': track, 'screen': screen, 'mcp': mcp, 'bench': bench, 'docs': docs, 'simulate': simulate, 'steamvr': steamvr, 'hand-worker': hand_worker, 'worker': worker}
 
 
 def main():

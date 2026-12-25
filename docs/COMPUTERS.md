@@ -42,24 +42,35 @@ Extras for `help`: `--device NPU` (by itself it takes the NPU when there is one,
 
 A wired network is best. On Wi-Fi, sending pictures over and back can cost more time than it saves; the app measures this and uses a lent chip only while a whole picture there and back fits. `python -m streamavatar bench --helper` on the main computer compares both ways.
 
-## Hand tracking over Rigmesh
+## Offloading tracking over Rigmesh
 
-If both computers are paired through Rigmesh, you can offload just the hand landmark model (`streamavatar.hand_landmarks.v1`) over encrypted RM01 with automatic local fallback:
+If both computers are paired through Rigmesh, you can offload pose (`streamavatar.pose_landmarks.v1`), face (`streamavatar.face_landmarks.v1`), and hand (`streamavatar.hand_landmarks.v1`) landmark models over encrypted RM01 with automatic local fallback. This supersedes the legacy `link.py` (`SAV1`) model-sharing path for Rigmesh setups; `link.py` stays available for direct pairing without Rigmesh.
 
-1. **On the helper computer**, start the loopback hand worker and pass its printed port and token to `rigmesh serve`:
-
-   ```
-   .venv\Scripts\python -m streamavatar hand-worker --device NPU
-   php bin/rigmesh serve --worker streamavatar.hand_landmarks.v1=127.0.0.1:<port>:<token>
-   ```
-
-2. **On the main computer**, start `rigmesh serve` with a local loopback IPC port, then launch Stream Avatar with those environment variables:
+1. **On the helper computer**, start the loopback multi-workload worker (or legacy `hand-worker` for hands only) and register it with `rigmesh serve`:
 
    ```
-   php bin/rigmesh serve --ipc-listen 127.0.0.1:<ipc-port> --ipc-token <ipc-token>
-   RIGMESH_IPC_PORT=<ipc-port>
-   RIGMESH_IPC_TOKEN=<ipc-token>
-   RIGMESH_HAND_JPEG=90
+   .venv\Scripts\python -m streamavatar worker --workloads pose,face,hand --device auto --pose-size full
    ```
 
-`RIGMESH_HAND_JPEG` is optional. Leaving it unset sends lossless `SAH1` RGB crops (~150 KB each); setting `90` sends `SAJ1` JPEG crops (~5 KB each) to save LAN bandwidth. If the helper disconnects or times out, tracking falls back to this computer at once.
+   For Rigmesh job runners, `rigmesh-jobs.json` at the repo root declares allowlisted `streamavatar.worker` and `streamavatar.bench` entries conforming to `rigmesh.jobs.manifest.v1` (no shell, strict parameters).
+
+   Pose landmarks run heatmap refinement (`_refine`) on the helper before sending compact 1,256-byte `SAR1` payloads back, so heatmaps never cross the network. Face landmarks return 5,744-byte `SAO2` payloads, and hand landmarks return 516-byte `SAO1` payloads.
+
+2. **On the main computer**, enable the `rigmesh` setting (in `data/settings.json` — only the person can change it, not outside programs). Stream Avatar discovers `rigmesh.ipc.v1` automatically from `rigmesh.state_dir`, then `RIGMESH_STATE_DIR`, then `RIGMESH_IPC_PORT` / `RIGMESH_IPC_TOKEN`:
+
+   ```json
+   {
+     "rigmesh": {
+       "on": true,
+       "state_dir": "",
+       "workloads": "all",
+       "jpeg_quality": 90,
+       "timeout_ms": 250
+     }
+   }
+   ```
+
+   - `jpeg_quality: 90` sends compact `SAJ1` JPEG crops; `0` sends lossless raw crops (`SAP1`/`SAF1`/`SAH1`).
+   - `timeout_ms` sets both the IPC socket timeout and the per-frame latency budget. When the remote node exceeds that budget, errors, or disconnects, tracking falls back to this computer at once and enters a short cooldown before probing again.
+   - When Rigmesh is active for a workload, that workload is not also wrapped by legacy `link.py` sharing (no double-wrapping).
+   - Environment-variable-only setups (`RIGMESH_IPC_PORT`, `RIGMESH_IPC_TOKEN`, `RIGMESH_HAND_JPEG`, `RIGMESH_WORKLOADS`) continue to work when `rigmesh.on` is left off.

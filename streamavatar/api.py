@@ -106,7 +106,7 @@ def _status(app):
 
 def _change(app, changes):
     # A program must not be able to give itself more power, or let other computers in.
-    own = sorted({'control', 'link', 'chat', 'hotkeys', 'phones', 'subtitles'} & set(changes))
+    own = sorted({'control', 'link', 'rigmesh', 'chat', 'hotkeys', 'phones', 'subtitles'} & set(changes))
     if own:
         raise ValueError(f'Only the person can change "{own[0]}", on the control page or in settings.json.')
     from .sources import opens_port
@@ -242,7 +242,7 @@ op('record', 'settings', 'Start recording the avatar\'s movement, up to ten minu
 op('record_stop', 'settings', 'Finish the recording.')(lambda app, d: app.performer.record_stop(WHO.by))
 op('preset', 'settings', 'Use a ready-made group of settings. auto measures this computer and picks low, balanced or high.', {'name': 'desk'}, name=('string', True, 'The preset.', ('auto', *presets.ALL)))(
     lambda app, d: app.preset(d['name'], 'you' if WHO.by == 'you' else 'a program'))
-op('change_settings', 'settings', 'Change settings, for example {"tracking": {"smoothing": 1.5}}. Checked, saved, recorded, and undoable. "control", "link", "chat", "phones", "subtitles" and "hotkeys" are for the person only.', {'changes': {'tracking': {'smoothing': 1.2}}}, changes=('object', True, 'Only the settings to change.'))(
+op('change_settings', 'settings', 'Change settings, for example {"tracking": {"smoothing": 1.5}}. Checked, saved, recorded, and undoable. "control", "link", "rigmesh", "chat", "phones", "subtitles" and "hotkeys" are for the person only.', {'changes': {'tracking': {'smoothing': 1.2}}}, changes=('object', True, 'Only the settings to change.'))(
     lambda app, d: _change(app, d['changes']))
 op('tracker', 'settings', 'Use or ignore one device, or say where it is worn. With only an id, it goes back to automatic.', {'id': 'tracker-1a2b', 'use': 'off'}, id=('string', True, 'From "trackers".'), use=('string', False, 'auto uses it whenever it works.', ('auto', 'off')),
    part=('string', False, 'Where it is worn.', ('auto', 'hips', 'chest', 'leftFoot', 'rightFoot', 'leftKnee', 'rightKnee', 'leftElbow', 'rightElbow', 'leftHand', 'rightHand')), guess=('string', False, 'yes: it only works its place out, so a camera that sees the part comes first.', ('auto', 'yes', 'no')))(_tracker)

@@ -29,6 +29,7 @@ DEFAULTS = {
     'osc_in': {'on': False, 'port': 39600},
     'hybrid': {'on': False, 'prefer': {p: 'auto' for p in ('torso', 'head', 'leftArm', 'rightArm', 'legs', 'leftFingers', 'rightFingers')}, 'devices': {}},
     'link': {'on': False, 'port': 8766, 'code': '', 'screen_mbps': 18.0, 'priority': True},
+    'rigmesh': {'on': False, 'state_dir': '', 'workloads': 'all', 'jpeg_quality': 90, 'timeout_ms': 250},
     'subtitles': {'on': False, 'input': 'same', 'whisper_folder': '', 'whisper_device': 'CPU', 'words': {}, 'block': [], 'hold_seconds': 0.0, 'say': True, 'save': False,
                   'lines': 2, 'size': 44, 'show_seconds': 4.0, 'position': 'bottom', 'font': '', 'color': '#ffffff', 'back': 'rgba(0,0,0,0.75)',
                   'obs': {'on': False, 'host': '127.0.0.1', 'port': 4455, 'password': ''},
@@ -42,8 +43,8 @@ DEFAULTS = {
     'control': {'on': False, 'into_vrchat': False},
 }
 LIMITS = {'tracking.height': (0.5, 2.5), 'hold_seconds': (0, 60), 'lines': (1, 6), 'size': (10, 200), 'show_seconds': (1, 60), 'twitch.gap_seconds': (2, 60), 'queue': (1, 50), 'gap_seconds': (0, 60), 'person_seconds': (0, 3600), 'width': (64, 3840), 'height': (64, 2160), 'fps': (5, 144), 'zoom': (0.2, 6), 'raise': (-1, 1), 'yaw': (-180, 180), 'port': (1024, 65535),
-          'track_fps': (2, 120), 'threads': (1, 16), 'smoothing': (0.05, 5), 'delay_ms': (-1000, 2000), 'gain': (0.05, 20), 'cpu_percent': (0, 100), 'gpu_percent': (0, 100), 'limits.delay_ms': (0, 5000), 'screen_mbps': (0.5, 200), 'strength.head': (0, 3), 'torso': (0, 3), 'leftArm': (0, 3), 'rightArm': (0, 3), 'strength.legs': (0, 3), 'head': (0, 10), 'arms': (0, 10), 'legs': (0, 10)}
-CHOICES = {'when': ('always', 'asked'), 'account': ('mine', 'other'), 'position': ('bottom', 'top'), 'people': ('auto', 'hold'), 'battery': ('save', 'ignore'), 'lower_body': ('auto', 'stand', 'sit'), 'framing': ('full', 'half', 'face'), 'model': ('lite', 'full', 'heavy'), 'align': ('stream', 'once', 'off'), 'mix': ('auto', 'audio', 'camera'), 'hands': None, 'skeleton': ('scalar', 'bones')}
+          'track_fps': (2, 120), 'threads': (1, 16), 'smoothing': (0.05, 5), 'delay_ms': (-1000, 2000), 'gain': (0.05, 20), 'cpu_percent': (0, 100), 'gpu_percent': (0, 100), 'limits.delay_ms': (0, 5000), 'screen_mbps': (0.5, 200), 'rigmesh.jpeg_quality': (0, 100), 'rigmesh.timeout_ms': (10, 5000), 'strength.head': (0, 3), 'torso': (0, 3), 'leftArm': (0, 3), 'rightArm': (0, 3), 'strength.legs': (0, 3), 'head': (0, 10), 'arms': (0, 10), 'legs': (0, 10)}
+CHOICES = {'when': ('always', 'asked'), 'account': ('mine', 'other'), 'position': ('bottom', 'top'), 'people': ('auto', 'hold'), 'battery': ('save', 'ignore'), 'lower_body': ('auto', 'stand', 'sit'), 'framing': ('full', 'half', 'face'), 'model': ('lite', 'full', 'heavy'), 'align': ('stream', 'once', 'off'), 'mix': ('auto', 'audio', 'camera'), 'hands': None, 'skeleton': ('scalar', 'bones'), 'workloads': ('all', 'hand', 'pose,face,hand', 'pose,hand', 'pose', 'face', 'off')}
 
 
 class ConfigError(ValueError):

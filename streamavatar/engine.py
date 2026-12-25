@@ -8,7 +8,7 @@ import time
 
 import numpy as np
 
-from . import __version__, frames, lipfix, quat as Q
+from . import __version__, frames, lipfix, quat as Q, rigmesh_bridge
 from .api import Keys
 from .browser import Renderer
 from .config import DEFAULTS, Config
@@ -62,6 +62,7 @@ class App:
         self.reopened = []
         self.renderer, self.cond, self.fresh, self._stop, self.last = None, threading.Condition(), False, False, None
         self.device, self.team, self.link, self.on_mixed, self.chips, self.hybrid = 'CPU', None, None, None, Chips(self.metrics), None
+        self.rigmesh_client = None
         self.simulation, self.simulated, self.settle = None, None, Settle()
         self.lock = threading.RLock()
         self.performer, self.osc, self.keys = Performer(), None, Keys()
@@ -120,6 +121,12 @@ class App:
             o.stop()
         if self.link:
             self.link.stop()
+        if self.rigmesh_client is not None:
+            try:
+                self.rigmesh_client.close()
+            except OSError:
+                pass
+            self.rigmesh_client = None
         if self.server:
             self.server.stop()
 
@@ -157,8 +164,17 @@ class App:
                 x.stop()
             self.sources, self.trackers, self.layers = [], [], {}
             self.chips.watch([])
+            if self.rigmesh_client is not None:
+                try:
+                    self.rigmesh_client.close()
+                except OSError:
+                    pass
+                self.rigmesh_client = None
             if not self.cfg['sources']:
                 return
+            rcfg = self.cfg['rigmesh'] if self.cfg['rigmesh']['on'] else None
+            if rcfg is not None:
+                self.rigmesh_client = rigmesh_bridge.create_rigmesh_client(rcfg)
             self.device = self.chips.choose(self.cfg['tracking']['device'], self.cfg['tracking']['track_fps'], len(self.cfg['sources']))
             if self.cfg.fresh and self.cfg['auto_setup']:
                 self.auto_setup()
@@ -168,7 +184,7 @@ class App:
             for name, s in zip(names, self.cfg['sources']):
                 src = Source(s['input'], s['rotate'], name, s['loop'], delay=s['delay_ms'] / 1000,
                              on_audio=self.lips.av_frame if self.cfg['audio']['input'].lower() == 'stream' and name == names[0] else None)
-                tr = Tracker(src, {**self.cfg['tracking'], 'device': self.device, 'fov': s['fov'], 'tilt': s['tilt']}, self.metrics, lambda _, m: self.on_camera(m), name, self.team, self.helper)
+                tr = Tracker(src, {**self.cfg['tracking'], 'device': self.device, 'fov': s['fov'], 'tilt': s['tilt']}, self.metrics, lambda _, m: self.on_camera(m), name, self.team, self.helper, rigmesh=self.rigmesh_client, rigmesh_cfg=rcfg)
                 self.sources.append(src)
                 tr.tune(self.governor.knobs())
                 self.trackers.append(tr)
@@ -628,7 +644,7 @@ class App:
         if a['audio'] != b['audio']:
             self.lips.stop()
             self.lips = self._ears()
-        if any(a[k] != b[k] for k in ('sources', 'tracking')) or 'stream' in (a['audio']['input'], b['audio']['input']) and a['audio'] != b['audio']:
+        if any(a[k] != b[k] for k in ('sources', 'tracking', 'rigmesh')) or 'stream' in (a['audio']['input'], b['audio']['input']) and a['audio'] != b['audio']:
             self._sources()
         if a['outputs'] != b['outputs']:
             self._outputs()
@@ -697,6 +713,7 @@ class App:
                 self._ps.pop(p.pid, None)
         return {'cameras': [{**s.status(), 'tracking': t.quality, 'device': t.pose.marks.device} for s, t in zip(self.sources, self.trackers)], 'chip': self.chip(), 'trackers': self.hybrid.status() if self.hybrid else None,
                 'camera_team': self.team.status() if self.team else {}, 'other_computers': self.link.status() if self.link else [],
+                'rigmesh': self.rigmesh_status(),
                 'sound': self.lips.status(), 'quality': self.governor.status(), 'load': {k: round(v, 1) if isinstance(v, float) else v for k, v in getattr(self, 'load', {}).items()},
                 'chat': self.chat.status() if self.chat else None,
                 'plugins': {n: p.status() for n, p in self.plugins.items()}, 'phones': self.phones.status() if self.phones else None,
@@ -707,6 +724,16 @@ class App:
                 'simulation': self.simulation.name if self.simulation else None, 'outputs': self.hub.status() + [o.status() for o in self.outputs.values()],
                 'cpu_percent_of_one_core': {k: round(v, 1) for k, v in cpu.items()}, 'memory_mb': {k: round(v / 1e6) for k, v in mem.items()}, 'computer': {'cores': os.cpu_count(), 'system': sys.platform},
                 **self.metrics.snapshot()}
+
+    def rigmesh_status(self):
+        """Sanitized Rigmesh offload status (no tokens, IPs, paths, or frame data)."""
+        rc = self.cfg['rigmesh']
+        models_out = []
+        for t in self.trackers:
+            for item in t.rigmesh_status():
+                models_out.append({'camera': t.name, **item})
+        connected = bool(self.rigmesh_client is not None or any(t.rigmesh is not None for t in self.trackers))
+        return {'on': bool(rc['on']), 'workloads': rc['workloads'], 'connected': connected, 'models': models_out}
 
     def diagnose(self):
         from .diagnose import findings
