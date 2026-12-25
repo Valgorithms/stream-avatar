@@ -771,6 +771,8 @@ def test_config_rigmesh_validation_and_api_guard() -> None:
         "workloads": "all",
         "jpeg_quality": 90,
         "timeout_ms": 250,
+        "control": False,
+        "control_port": 0,
     }
     ok = merge(DEFAULTS, {"rigmesh": {"on": True, "workloads": "pose,hand", "jpeg_quality": 0, "timeout_ms": 500}})
     assert ok["rigmesh"]["workloads"] == "pose,hand"

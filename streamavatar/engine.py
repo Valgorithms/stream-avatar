@@ -63,6 +63,7 @@ class App:
         self.renderer, self.cond, self.fresh, self._stop, self.last = None, threading.Condition(), False, False, None
         self.device, self.team, self.link, self.on_mixed, self.chips, self.hybrid = 'CPU', None, None, None, Chips(self.metrics), None
         self.rigmesh_client = None
+        self.rigmesh_control = None
         self.simulation, self.simulated, self.settle = None, None, Settle()
         self.lock = threading.RLock()
         self.performer, self.osc, self.keys = Performer(), None, Keys()
@@ -82,6 +83,7 @@ class App:
         self.server = Server(self).start()
         self._outputs()
         self._link()
+        self._rigmesh_control()
         self._osc_in()
         self._hotkeys()
         self._chat()
@@ -121,6 +123,9 @@ class App:
             o.stop()
         if self.link:
             self.link.stop()
+        if self.rigmesh_control is not None:
+            self.rigmesh_control.stop()
+            self.rigmesh_control = None
         if self.rigmesh_client is not None:
             try:
                 self.rigmesh_client.close()
@@ -400,8 +405,23 @@ class App:
         o.param(name, value)
 
     # ---- sound
+    def _rigmesh_control(self):
+        if self.rigmesh_control is not None:
+            self.rigmesh_control.stop()
+            self.rigmesh_control = None
+        rc = self.cfg['rigmesh']
+        if not rc.get('control'):
+            return
+        import secrets
+        from .rigmesh_control import RigmeshControlServer
+        token = os.environ.get('RIGMESH_CONTROL_TOKEN') or os.environ.get('RIGMESH_IPC_TOKEN') or secrets.token_urlsafe(24)
+        try:
+            self.rigmesh_control = RigmeshControlServer(self, token=token, host='127.0.0.1', port=int(rc.get('control_port', 0))).start()
+        except OSError as e:
+            self.metrics.event('error', f"Rigmesh control is off: port {rc.get('control_port', 0)} is not free ({e.strerror}).")
+
     def _ears(self):
-        lips = Lips(self.cfg['audio'], self.metrics)
+        lips = Lips(self.cfg['audio'], self.metrics, rigmesh_cfg=self.cfg['rigmesh'])
         lips.tap = lambda x: self.bus.emit('sound', x)
         try:
             with open(os.path.join(home(), 'voice.json')) as f:
@@ -641,11 +661,13 @@ class App:
     def _apply(self, a, b):
         if a['avatar'] != b['avatar'] and b['avatar'] not in ('', 'off') and not os.path.isfile(b['avatar']):
             self.metrics.event('error', 'That avatar file is not there, so the sample avatar is showing.')
-        if a['audio'] != b['audio']:
+        if a['audio'] != b['audio'] or (b['audio']['input'].lower().startswith('rigmesh:') and a['rigmesh'] != b['rigmesh']):
             self.lips.stop()
             self.lips = self._ears()
         if any(a[k] != b[k] for k in ('sources', 'tracking', 'rigmesh')) or 'stream' in (a['audio']['input'], b['audio']['input']) and a['audio'] != b['audio']:
             self._sources()
+        if a['rigmesh'].get('control') != b['rigmesh'].get('control') or a['rigmesh'].get('control_port') != b['rigmesh'].get('control_port'):
+            self._rigmesh_control()
         if a['outputs'] != b['outputs']:
             self._outputs()
         if a['hybrid']['on'] != b['hybrid']['on'] or a['fps'] != b['fps'] and b['hybrid']['on']:
@@ -734,7 +756,8 @@ class App:
                 models_out.append({'camera': t.name, **item})
         configured = bool(self.rigmesh_client is not None or any(t.rigmesh is not None for t in self.trackers))
         connected = any(m.get('remote_runs', 0) > 0 and not m.get('cooling_down', False) for m in models_out)
-        return {'on': bool(rc['on']), 'workloads': rc['workloads'], 'configured': configured, 'connected': connected, 'models': models_out}
+        return {'on': bool(rc['on']), 'workloads': rc['workloads'], 'configured': configured, 'connected': connected, 'models': models_out,
+                'control': self.rigmesh_control.status() if self.rigmesh_control is not None else {'on': bool(rc.get('control')), 'running': False, 'port': 0}}
 
     def diagnose(self):
         from .diagnose import findings
