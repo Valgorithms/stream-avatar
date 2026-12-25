@@ -71,6 +71,6 @@ If both computers are paired through Rigmesh, you can offload pose (`streamavata
    ```
 
    - `jpeg_quality: 90` sends compact `SAJ1` JPEG crops; `0` sends lossless raw crops (`SAP1`/`SAF1`/`SAH1`).
-   - `timeout_ms` sets both the IPC socket timeout and the per-frame latency budget. When the remote node exceeds that budget, errors, or disconnects, tracking falls back to this computer at once and enters a short cooldown before probing again.
+   - `timeout_ms` sets both the IPC socket timeout and the per-frame latency budget. When the remote node errors or times out, tracking falls back to this computer on that frame and enters a short cooldown before probing again. When a reply succeeds after exceeding `timeout_ms`, that frame uses the reply and starts the same cooldown so subsequent frames fall back locally.
    - When Rigmesh is active for a workload, that workload is not also wrapped by legacy `link.py` sharing (no double-wrapping).
    - Environment-variable-only setups (`RIGMESH_IPC_PORT`, `RIGMESH_IPC_TOKEN`, `RIGMESH_HAND_JPEG`, `RIGMESH_WORKLOADS`) continue to work when `rigmesh.on` is left off.

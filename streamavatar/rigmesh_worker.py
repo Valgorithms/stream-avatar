@@ -76,13 +76,13 @@ class PoseWorkloadHandler:
         with self._lock:
             outputs = self.model.picture(crop)
             self.runs += 1
-        if len(outputs) == 4:
-            from .detect import _refine
+            if len(outputs) == 4:
+                from .detect import _refine
 
-            ld = np.asarray(outputs[0], dtype=np.float32).reshape(39, 5).copy()
-            ld[:, :2] = _refine(ld[:, :2], outputs[2][0])
-            outputs = [ld.reshape(1, 195), outputs[1], outputs[3]]
-        return encode_pose_result(outputs)
+                ld = np.asarray(outputs[0], dtype=np.float32).reshape(39, 5).copy()
+                ld[:, :2] = _refine(ld[:, :2], outputs[2][0])
+                outputs = [ld.reshape(1, 195), outputs[1], outputs[3]]
+            return encode_pose_result(outputs)
 
 
 class FaceWorkloadHandler:
@@ -106,7 +106,7 @@ class FaceWorkloadHandler:
         with self._lock:
             outputs = self.model.picture(crop)
             self.runs += 1
-        return encode_face_result(outputs)
+            return encode_face_result(outputs)
 
 
 class HandWorkloadHandler:
@@ -130,7 +130,7 @@ class HandWorkloadHandler:
         with self._lock:
             outputs = self.model.picture(crop)
             self.runs += 1
-        return encode_hand_result(outputs)
+            return encode_hand_result(outputs)
 
 
 class MultiWorkloadHandler:

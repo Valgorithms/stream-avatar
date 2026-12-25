@@ -732,8 +732,9 @@ class App:
         for t in self.trackers:
             for item in t.rigmesh_status():
                 models_out.append({'camera': t.name, **item})
-        connected = bool(self.rigmesh_client is not None or any(t.rigmesh is not None for t in self.trackers))
-        return {'on': bool(rc['on']), 'workloads': rc['workloads'], 'connected': connected, 'models': models_out}
+        configured = bool(self.rigmesh_client is not None or any(t.rigmesh is not None for t in self.trackers))
+        connected = any(m.get('remote_runs', 0) > 0 and not m.get('cooling_down', False) for m in models_out)
+        return {'on': bool(rc['on']), 'workloads': rc['workloads'], 'configured': configured, 'connected': connected, 'models': models_out}
 
     def diagnose(self):
         from .diagnose import findings
