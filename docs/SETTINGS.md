@@ -39,7 +39,7 @@ Most of these are on the control page. All are in `data/settings.json`, and can 
 | `tracking.strength.leftArm` | `1.0` | Size of left arm movements. 0 holds a relaxed pose, 2 doubles them. 0 to 3. |
 | `tracking.strength.rightArm` | `1.0` | Size of right arm movements. 0 holds a relaxed pose, 2 doubles them. 0 to 3. |
 | `tracking.strength.legs` | `1.0` | Size of leg movements. 0 holds a relaxed pose, 2 doubles them. 0 to 3. |
-| `audio.input` | `"off"` | `off`, `mic`, `mic:<name>`, `system`, `stream`, a file or an address. See [LIPS.md](LIPS.md). |
+| `audio.input` | `"off"` | `off`, `mic`, `mic:<name>`, `system`, `stream`, `rigmesh:<device_id>`, `rigmesh:bus:<busId>`, a file or an address. See [LIPS.md](LIPS.md) and [ANDROID_AND_STREAM.md](ANDROID_AND_STREAM.md). |
 | `audio.mix` | `"auto"` | Who moves the mouth: `auto` lets the camera win when it sees the face well. One of `auto`, `audio`, `camera`. |
 | `audio.delay_ms` | `0` | Holds the lips back this long. -1000 to 2000. |
 | `audio.gain` | `1.0` | Makes a quiet input louder. 0.05 to 20. |
@@ -86,6 +86,8 @@ Most of these are on the control page. All are in `data/settings.json`, and can 
 | `rigmesh.workloads` | `"all"` | Which landmark models to offload over Rigmesh. One of `all`, `hand`, `pose,face,hand`, `pose,hand`, `pose`, `face`, `off`. |
 | `rigmesh.jpeg_quality` | `90` | JPEG quality for Rigmesh crop transfers (`1` to `100`). `0` sends lossless raw RGB. 0 to 100. |
 | `rigmesh.timeout_ms` | `250` | Per-frame Rigmesh IPC timeout and latency budget in milliseconds. 10 to 5000. |
+| `rigmesh.control` | `false` | Expose a loopback-only, token-authenticated RM01 control endpoint for Rigmesh status, diagnose, chip, move, preset and stop ops. |
+| `rigmesh.control_port` | `0` | Port on `127.0.0.1` for the Rigmesh control endpoint. `0` picks a free port; otherwise `1024` to `65535`. 0 to 65535. |
 | `subtitles.on` | `false` | Show what you say. See [SUBTITLES.md](SUBTITLES.md). |
 | `subtitles.input` | `"same"` | `same` as lip sync, or another sound. |
 | `subtitles.whisper_folder` | `""` | A Whisper model in OpenVINO format, in place of the small one. |

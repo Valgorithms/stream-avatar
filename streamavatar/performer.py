@@ -128,7 +128,7 @@ class Performer:
     by: 'you' for your own buttons and keys, 'chat' for viewers, or 'ai' for programs. Yours win: nobody else can
     replace a movement you started, and your stop button shuts everybody else out until you allow them again.
     """
-    RANK = {'chat': 0, 'ai': 1, 'you': 2}
+    RANK = {'chat': 0, 'ai': 1, 'rigmesh': 1, 'you': 2}
 
     def __init__(self, library=None):
         self.lock, self.moves, self.halted, self.log = threading.RLock(), {}, False, []

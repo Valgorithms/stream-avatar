@@ -1,6 +1,7 @@
 # Your settings, keys, avatars, recordings and downloaded models live here. Never commit it.
 /data/
 .venv/
+/dist/
 node_modules/
 __pycache__/
 .pytest_cache/

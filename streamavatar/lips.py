@@ -112,8 +112,9 @@ class Ear:
 
 
 class Lips:
-    def __init__(self, cfg, metrics):
+    def __init__(self, cfg, metrics, rigmesh_cfg=None):
         self.cfg, self.metrics, self.ear, self._stop, self.state = cfg, metrics, Ear(cfg['gain']), False, 'off'
+        self.rigmesh_cfg = rigmesh_cfg
         self.mouth, self.weight, self.lag = deque(maxlen=240), 1.0, None
         self.kind, self.tap = cfg['input'].strip(), None  # tap: somebody else who wants the same sound
         if self.kind.lower() not in ('', 'off', 'stream'):
@@ -156,9 +157,64 @@ class Lips:
             time.sleep(wait)
             wait = min(10, wait * 1.5)
 
+    def _listen_rigmesh(self, dev_id):
+        from . import rigmesh_bridge
+
+        if not dev_id:
+            raise ValueError('Choose a Rigmesh audio device after "rigmesh:".')
+        rcfg = {k: v for k, v in self.rigmesh_cfg.items() if k != 'on'} if self.rigmesh_cfg else None
+        client = rigmesh_bridge.create_rigmesh_client(rcfg)
+        if client is None:
+            raise RuntimeError('Rigmesh is not running or not configured. Start Rigmesh or set RIGMESH_STATE_DIR.')
+        opened, stream_id = False, None
+        try:
+            # In Rigmesh Node.php, audio-stream-open handles device IDs while bus:<id> is read directly.
+            if not dev_id.startswith('bus:'):
+                res = client.request('audio-stream-open', {
+                    'device_id': dev_id,
+                    'direction': 'read',
+                    'codec': 's16le',
+                    'sample_rate_hz': RATE,
+                    'channels': 1,
+                })
+                opened = True
+                hdr = getattr(res, 'header', None)
+                if isinstance(hdr, dict) and isinstance(hdr.get('stream'), dict):
+                    stream_id = hdr['stream'].get('stream_id')
+            self.state = f'listening to rigmesh:{dev_id}'
+            while not self._stop:
+                frame = client.request('audio-read', {
+                    'device_id': dev_id,
+                    'frame_count': HOP,
+                    'sample_rate_hz': RATE,
+                    'channels': 1,
+                    'codec': 's16le',
+                })
+                payload = getattr(frame, 'payload', b'') or b''
+                n = len(payload) - (len(payload) % 2)
+                if n <= 0:
+                    time.sleep(0.005)
+                    continue
+                samples = np.frombuffer(payload[:n], dtype='<i2').astype(np.float32) / 32768.0
+                self._hear(samples)
+        finally:
+            if opened:
+                close_params = {'stream_id': stream_id} if stream_id is not None else {'device_id': dev_id}
+                try:
+                    client.request('audio-stream-close', close_params)
+                except (OSError, RuntimeError, ValueError, PermissionError):
+                    pass
+            try:
+                client.close()
+            except OSError:
+                pass
+
     def _listen(self):
         k = self.kind
         low = k.lower()
+        if low.startswith('rigmesh:'):
+            self._listen_rigmesh(k[len('rigmesh:'):].strip())
+            return
         if low == 'mic' or low.startswith('mic:') or low == 'system':
             import soundcard as sc
             if low == 'system':
