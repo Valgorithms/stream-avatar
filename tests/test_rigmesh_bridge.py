@@ -431,3 +431,414 @@ def test_hand_tracker_honors_rigmesh_hand_jpeg_env(monkeypatch) -> None:
     assert ht.model.jpeg_quality == 88
     ht_override = HandTracker("right", _FakeHandModel(), rigmesh=client, jpeg_quality=95)
     assert ht_override.model.jpeg_quality == 95
+
+
+class _FakePoseModel:
+    def __init__(self, include_heatmap: bool = True, flag: float = 0.92) -> None:
+        self.calls = 0
+        self.include_heatmap = include_heatmap
+        self.flag = flag
+        self.path = "fake_pose.tflite"
+        self.shape = (1, 256, 256, 3)
+        self.device = "CPU"
+
+    def picture(self, crop: np.ndarray):
+        self.calls += 1
+        ld = np.zeros((39, 5), dtype=np.float32)
+        ld[:, 0] = np.linspace(40.0, 200.0, 39, dtype=np.float32)
+        ld[:, 1] = np.linspace(30.0, 210.0, 39, dtype=np.float32)
+        ld[:, 2] = 0.5
+        ld[:, 3] = 2.0
+        ld[:, 4] = 2.0
+        flag = np.array([[self.flag]], dtype=np.float32)
+        world = np.linspace(-0.4, 0.4, 117, dtype=np.float32).reshape(1, 117)
+        if not self.include_heatmap:
+            return [ld.reshape(1, 195), flag, world]
+        heat = np.full((1, 64, 64, 39), -4.0, dtype=np.float32)
+        # Put a strong peak slightly shifted (+2 px) from each coarse point.
+        for i in range(39):
+            cx = int(np.clip(np.trunc(ld[i, 0] / 4), 1, 62))
+            cy = int(np.clip(np.trunc(ld[i, 1] / 4), 1, 62))
+            heat[0, cy, cx, i] = 4.0
+            if cx + 1 < 64:
+                heat[0, cy, cx + 1, i] = 3.0
+        return [ld.reshape(1, 195), flag, heat, world]
+
+
+class _FakeFaceModel:
+    def __init__(self, score: float = 1.5) -> None:
+        self.calls = 0
+        self.score = score
+        self.path = "fake_face.tflite"
+        self.shape = (1, 256, 256, 3)
+        self.device = "CPU"
+
+    def picture(self, crop: np.ndarray):
+        self.calls += 1
+        lm = np.linspace(10.0, 240.0, 1434, dtype=np.float32).reshape(1, 1434)
+        score = np.array([[[[self.score]]]], dtype=np.float32)
+        return [lm, score]
+
+
+def test_pose_codec_and_remote_refine_parity() -> None:
+    from streamavatar.detect import _refine
+    from streamavatar.rigmesh_worker import PoseWorkloadHandler
+
+    yy, xx = np.mgrid[0:256, 0:256]
+    crop = np.stack([xx % 256, yy % 256, ((xx + yy) // 2) % 256], axis=-1).astype(np.uint8)
+    raw_sap1 = rigmesh_bridge.encode_crop(rigmesh_bridge.POSE_CROP_MAGIC, crop)
+    assert raw_sap1[:4] == rigmesh_bridge.POSE_CROP_MAGIC
+    assert np.array_equal(rigmesh_bridge.decode_crop(raw_sap1, rigmesh_bridge.POSE_CROP_MAGIC), crop)
+
+    raw_saj1 = rigmesh_bridge.encode_crop(rigmesh_bridge.POSE_CROP_MAGIC, crop, jpeg_quality=90)
+    assert raw_saj1[:4] == rigmesh_bridge.CROP_JPEG_MAGIC
+    dec_jpg = rigmesh_bridge.decode_crop(raw_saj1, rigmesh_bridge.POSE_CROP_MAGIC)
+    assert dec_jpg.shape == (256, 256, 3) and dec_jpg.dtype == np.uint8
+
+    with pytest.raises(ValueError):
+        rigmesh_bridge.decode_crop(b"SAH1" + raw_sap1[4:], rigmesh_bridge.POSE_CROP_MAGIC)
+
+    fake_pose = _FakePoseModel(include_heatmap=True, flag=0.96)
+    raw_outs = fake_pose.picture(crop)
+    expected_ld = raw_outs[0].reshape(39, 5).copy()
+    expected_ld[:, :2] = _refine(expected_ld[:, :2], raw_outs[2][0])
+
+    handler = PoseWorkloadHandler(model=fake_pose)
+    encoded = handler(rigmesh_bridge.POSE_WORKLOAD_ID, raw_sap1)
+    assert encoded[:4] == rigmesh_bridge.POSE_OUT_MAGIC
+    assert len(encoded) == rigmesh_bridge.POSE_OUT_BYTES
+
+    decoded = rigmesh_bridge.decode_pose_result(encoded)
+    assert len(decoded) == 3  # pre-refined: heatmaps never cross the network
+    assert decoded[0].shape == (1, 195) and decoded[1].shape == (1, 1) and decoded[2].shape == (1, 117)
+    assert np.allclose(decoded[0].reshape(39, 5), expected_ld, atol=1e-5)
+    assert float(decoded[1].ravel()[0]) == pytest.approx(0.96)
+    assert np.allclose(decoded[2], raw_outs[3], atol=1e-5)
+
+    with pytest.raises(ValueError):
+        rigmesh_bridge.encode_pose_result(raw_outs)  # 4-tensor unrefined rejected
+    with pytest.raises(ValueError):
+        rigmesh_bridge.decode_pose_result(b"SAR1short")
+
+
+def test_face_codec_and_handler() -> None:
+    from streamavatar.rigmesh_worker import FaceWorkloadHandler
+
+    yy, xx = np.mgrid[0:256, 0:256]
+    crop = np.stack([xx % 256, yy % 256, ((xx ^ yy) % 256)], axis=-1).astype(np.uint8)
+    raw_saf1 = rigmesh_bridge.encode_crop(rigmesh_bridge.FACE_CROP_MAGIC, crop)
+    assert raw_saf1[:4] == rigmesh_bridge.FACE_CROP_MAGIC
+    assert np.array_equal(rigmesh_bridge.decode_crop(raw_saf1, rigmesh_bridge.FACE_CROP_MAGIC), crop)
+
+    raw_saj1 = rigmesh_bridge.encode_crop(rigmesh_bridge.FACE_CROP_MAGIC, crop, jpeg_quality=88)
+    assert raw_saj1[:4] == rigmesh_bridge.CROP_JPEG_MAGIC
+    dec_jpg = rigmesh_bridge.decode_crop(raw_saj1, rigmesh_bridge.FACE_CROP_MAGIC)
+    assert dec_jpg.shape == (256, 256, 3)
+
+    fake_face = _FakeFaceModel(score=2.25)
+    expected = fake_face.picture(crop)
+    handler = FaceWorkloadHandler(model=fake_face)
+    encoded = handler(rigmesh_bridge.FACE_WORKLOAD_ID, raw_saf1)
+    assert encoded[:4] == rigmesh_bridge.FACE_OUT_MAGIC
+    assert len(encoded) == rigmesh_bridge.FACE_OUT_BYTES
+
+    decoded = rigmesh_bridge.decode_face_result(encoded)
+    assert decoded[0].size == 1434 and decoded[0].shape == (1, 1434)
+    assert decoded[1].ndim == 4 and decoded[1].size == 1 and decoded[1].shape == (1, 1, 1, 1)
+    assert np.allclose(decoded[0], expected[0], atol=1e-5)
+    assert float(decoded[1].ravel()[0]) == pytest.approx(2.25)
+
+    with pytest.raises(ValueError):
+        rigmesh_bridge.decode_face_result(b"SAO2short")
+
+
+def test_multi_workload_handler_and_server() -> None:
+    from streamavatar.rigmesh_worker import (
+        FaceWorkloadHandler,
+        HandWorkloadHandler,
+        MultiWorkloadHandler,
+        PoseWorkloadHandler,
+        RigmeshWorkerServer,
+    )
+
+    multi = MultiWorkloadHandler(
+        handlers={
+            rigmesh_bridge.POSE_WORKLOAD_ID: PoseWorkloadHandler(model=_FakePoseModel(True, 0.93)),
+            rigmesh_bridge.FACE_WORKLOAD_ID: FaceWorkloadHandler(model=_FakeFaceModel(2.0)),
+            rigmesh_bridge.HAND_WORKLOAD_ID: HandWorkloadHandler(model=_FakeHandModel(0.87)),
+        }
+    )
+    with pytest.raises(ValueError):
+        RigmeshWorkerServer(multi, "tok", host="0.0.0.0")
+    with pytest.raises(ValueError):
+        RigmeshWorkerServer(multi, "")
+
+    with RigmeshWorkerServer(multi, "multi-tok", host="127.0.0.1", port=0) as srv:
+        with rigmesh_bridge.PersistentRm01Client("127.0.0.1", srv.port, "multi-tok", timeout=2.0) as client:
+            st = client.status()
+            assert st["ok"] is True
+            assert st["workloads"] == sorted(rigmesh_bridge.WORKLOAD_IDS.values())
+            assert st["runs"] == 0
+
+            pose_w = rigmesh_bridge.wrap_model("pose", _FakePoseModel(True, 0.1), client, jpeg_quality=90)
+            face_w = rigmesh_bridge.wrap_model("face", _FakeFaceModel(0.1), client, jpeg_quality=90)
+            hand_w = rigmesh_bridge.wrap_model("hand", _FakeHandModel(0.1), client, jpeg_quality=90)
+
+            p_out = pose_w.picture(np.zeros((256, 256, 3), dtype=np.uint8))
+            f_out = face_w.picture(np.zeros((256, 256, 3), dtype=np.uint8))
+            h_out = hand_w.picture(np.zeros((224, 224, 3), dtype=np.uint8))
+
+            assert len(p_out) == 3 and float(p_out[1].ravel()[0]) == pytest.approx(0.93)
+            assert f_out[0].size == 1434 and float(f_out[1].ravel()[0]) == pytest.approx(2.0)
+            assert float(h_out[1].ravel()[0]) == pytest.approx(0.87)
+            assert srv.connections_accepted == 1
+            assert client.connects == 1
+
+            st2 = client.status()
+            assert st2["runs"] == 3
+            assert st2["runs_by_workload"][rigmesh_bridge.POSE_WORKLOAD_ID] == 1
+            assert st2["runs_by_workload"][rigmesh_bridge.FACE_WORKLOAD_ID] == 1
+            assert st2["runs_by_workload"][rigmesh_bridge.HAND_WORKLOAD_ID] == 1
+
+            with pytest.raises(RuntimeError, match="unsupported workload"):
+                client.request("run", {"workload_id": "bad.v1"}, b"")
+
+
+def test_ipc_state_dir_auto_discovery(tmp_path, monkeypatch) -> None:
+    from streamavatar.rigmesh_worker import HandWorkloadHandler, RigmeshWorkerServer
+
+    token = "a" * 64
+    monkeypatch.delenv("RIGMESH_STATE_DIR", raising=False)
+    monkeypatch.delenv("RIGMESH_IPC_PORT", raising=False)
+    monkeypatch.delenv("RIGMESH_IPC_TOKEN", raising=False)
+
+    with RigmeshWorkerServer(HandWorkloadHandler(model=_FakeHandModel(0.86)), token, host="127.0.0.1", port=0) as srv:
+        state_dir = tmp_path / "rigmesh-state"
+        state_dir.mkdir()
+        (state_dir / "ipc-token").write_text(token, encoding="utf-8")
+        (state_dir / "ipc.json").write_text(
+            json.dumps(
+                {
+                    "schema": "rigmesh.ipc.v1",
+                    "host": "127.0.0.1",
+                    "port": srv.port,
+                    "pid": 12345,
+                    "php_version": "8.4.0",
+                    "started_unix": 1700000000,
+                    "token_file": "ipc-token",
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        # Explicit cfg state_dir
+        c1 = rigmesh_bridge.create_rigmesh_client({"on": True, "state_dir": str(state_dir), "timeout_ms": 500})
+        assert c1 is not None
+        with c1:
+            assert c1.status()["ok"] is True
+
+        # RIGMESH_STATE_DIR env var
+        monkeypatch.setenv("RIGMESH_STATE_DIR", str(state_dir))
+        c2 = rigmesh_bridge.create_rigmesh_client()
+        assert c2 is not None
+        with c2:
+            assert c2.status()["ok"] is True
+
+        # Disabled cfg returns None even if env var is set
+        assert rigmesh_bridge.create_rigmesh_client({"on": False, "state_dir": str(state_dir)}) is None
+
+        # Invalid ipc.json falls back cleanly to None
+        bad_dir = tmp_path / "bad-state"
+        bad_dir.mkdir()
+        (bad_dir / "ipc.json").write_text("{bad json", encoding="utf-8")
+        assert rigmesh_bridge.create_rigmesh_client({"on": True, "state_dir": str(bad_dir)}) is None
+
+        # Fallback to RIGMESH_IPC_PORT / RIGMESH_IPC_TOKEN
+        monkeypatch.delenv("RIGMESH_STATE_DIR", raising=False)
+        monkeypatch.setenv("RIGMESH_IPC_PORT", str(srv.port))
+        monkeypatch.setenv("RIGMESH_IPC_TOKEN", token)
+        c3 = rigmesh_bridge.create_rigmesh_client()
+        assert c3 is not None
+        with c3:
+            assert c3.status()["ok"] is True
+
+
+def test_latency_budget_fallback_cooldown_and_sanitized_status() -> None:
+    import time as _time
+
+    class _SlowClient:
+        def __init__(self, delay_s: float) -> None:
+            self.delay_s = delay_s
+            self.calls = 0
+
+        def run_with_fallback(self, workload_id, payload, local_fallback):
+            self.calls += 1
+            _time.sleep(self.delay_s)
+            return rigmesh_bridge.encode_hand_result(_synthetic_hand_outputs(0.91)), "rigmesh:CPU"
+
+    local = _FakeHandModel(score=0.55)
+    slow = _SlowClient(delay_s=0.04)
+    wrapped = rigmesh_bridge.wrap_hand_model(local, slow, cooldown_s=60.0, max_ms=10.0)
+    crop = np.zeros((224, 224, 3), dtype=np.uint8)
+
+    out1 = wrapped.picture(crop)
+    assert float(out1[1].ravel()[0]) == pytest.approx(0.91)
+    assert wrapped.remote_runs == 1
+    assert wrapped.ema_ms is not None and wrapped.ema_ms > 10.0
+
+    # Exceeded latency budget -> cooldown triggers immediate local fallback.
+    out2 = wrapped.picture(crop)
+    assert float(out2[1].ravel()[0]) == pytest.approx(0.55)
+    assert slow.calls == 1
+    assert local.calls == 1
+    assert wrapped.fallback_runs == 1
+
+    st = wrapped.status()
+    assert st["cooling_down"] is True
+    assert st["workload_id"] == rigmesh_bridge.HAND_WORKLOAD_ID
+    assert "token" not in st and "host" not in st and "port" not in st
+
+
+def test_tracker_no_double_wrapping_with_helper_and_rigmesh() -> None:
+    from streamavatar.runtime import Shared
+    from streamavatar.tracker import Tracker
+
+    client = rigmesh_bridge.PersistentRm01Client("127.0.0.1", 50000, "secret-token")
+    helper = lambda kind: None
+    cfg = {"device": "CPU", "model": "lite", "face": True, "hands": True}
+
+    t_all = Tracker(
+        source=None,
+        cfg=cfg,
+        metrics=Metrics(),
+        on_motion=lambda *_: None,
+        helper=helper,
+        rigmesh=client,
+        rigmesh_cfg={"on": True, "workloads": "all", "jpeg_quality": 90, "timeout_ms": 250},
+    )
+    try:
+        assert isinstance(t_all.pose.marks, rigmesh_bridge.RigmeshModel)
+        assert not isinstance(t_all.pose.marks.local, Shared)
+        assert isinstance(t_all.face.marks, rigmesh_bridge.RigmeshModel)
+        assert not isinstance(t_all.face.marks.local, Shared)
+        for h in t_all.hands.values():
+            assert isinstance(h.model, rigmesh_bridge.RigmeshHandModel)
+            assert not isinstance(h.model.local, Shared)
+
+        # Also check _swap(everything=True) does not double-wrap.
+        t_all._swap(everything=True)
+        assert isinstance(t_all.pose.marks, rigmesh_bridge.RigmeshModel)
+        assert not isinstance(t_all.pose.marks.local, Shared)
+        assert isinstance(t_all.face.marks, rigmesh_bridge.RigmeshModel)
+        assert not isinstance(t_all.face.marks.local, Shared)
+        for h in t_all.hands.values():
+            assert isinstance(h.model, rigmesh_bridge.RigmeshHandModel)
+            assert not isinstance(h.model.local, Shared)
+
+        st = t_all.rigmesh_status()
+        assert len(st) == 4
+        assert "secret-token" not in json.dumps(st)
+    finally:
+        t_all.pool.shutdown(wait=False)
+
+    t_hand = Tracker(
+        source=None,
+        cfg=cfg,
+        metrics=Metrics(),
+        on_motion=lambda *_: None,
+        helper=helper,
+        rigmesh=client,
+        rigmesh_cfg={"on": True, "workloads": "hand", "jpeg_quality": 0, "timeout_ms": 250},
+    )
+    try:
+        assert isinstance(t_hand.pose.marks, Shared)
+        assert isinstance(t_hand.face.marks, Shared)
+        for h in t_hand.hands.values():
+            assert isinstance(h.model, rigmesh_bridge.RigmeshHandModel)
+            assert not isinstance(h.model.local, Shared)
+            assert h.model.jpeg_quality is None
+    finally:
+        t_hand.pool.shutdown(wait=False)
+
+
+def test_config_rigmesh_validation_and_api_guard() -> None:
+    from streamavatar import api
+    from streamavatar.config import ConfigError, DEFAULTS, merge
+
+    assert DEFAULTS["rigmesh"] == {
+        "on": False,
+        "state_dir": "",
+        "workloads": "all",
+        "jpeg_quality": 90,
+        "timeout_ms": 250,
+    }
+    ok = merge(DEFAULTS, {"rigmesh": {"on": True, "workloads": "pose,hand", "jpeg_quality": 0, "timeout_ms": 500}})
+    assert ok["rigmesh"]["workloads"] == "pose,hand"
+    assert ok["rigmesh"]["jpeg_quality"] == 0
+
+    for bad in (
+        {"rigmesh": {"workloads": "invalid"}},
+        {"rigmesh": {"jpeg_quality": -1}},
+        {"rigmesh": {"jpeg_quality": 101}},
+        {"rigmesh": {"timeout_ms": 9}},
+        {"rigmesh": {"timeout_ms": 5001}},
+    ):
+        with pytest.raises(ConfigError):
+            merge(DEFAULTS, bad)
+
+    with pytest.raises(ValueError, match="rigmesh"):
+        api._change(None, {"rigmesh": {"on": True}})
+
+
+def test_enabled_workloads_parser() -> None:
+    assert rigmesh_bridge.enabled_workloads("all") == frozenset({"pose", "face", "hand"})
+    assert rigmesh_bridge.enabled_workloads("hand") == frozenset({"hand"})
+    assert rigmesh_bridge.enabled_workloads("pose,hand") == frozenset({"pose", "hand"})
+    assert rigmesh_bridge.enabled_workloads("pose,face,hand") == frozenset({"pose", "face", "hand"})
+    assert rigmesh_bridge.enabled_workloads("off") == frozenset()
+    assert rigmesh_bridge.enabled_workloads("") == frozenset()
+    with pytest.raises(ValueError):
+        rigmesh_bridge.enabled_workloads("pose,unknown")
+
+
+def test_rigmesh_jobs_manifest_schema() -> None:
+    import re
+    from pathlib import Path
+
+    manifest_path = Path(__file__).resolve().parents[1] / "rigmesh-jobs.json"
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert data["schema"] == "rigmesh.jobs.manifest.v1"
+    workloads = data["workloads"]
+    assert isinstance(workloads, list) and workloads
+
+    wid_re = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+    flag_re = re.compile(r"^--?[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+    key_re = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
+    seen: set[str] = set()
+    for entry in workloads:
+        wid = entry["workload_id"]
+        assert wid_re.fullmatch(wid)
+        assert wid not in seen
+        seen.add(wid)
+        argv = entry["argv"]
+        assert isinstance(argv, list) and argv
+        assert all(isinstance(a, str) and a and "\x00" not in a for a in argv)
+        assert entry["strict_params"] is True
+        timeout = entry["max_timeout_seconds"]
+        assert isinstance(timeout, int) and not isinstance(timeout, bool) and 1 <= timeout <= 86_400
+        for key, rule in entry["allowed_params"].items():
+            assert key_re.fullmatch(key)
+            assert flag_re.fullmatch(rule["flag"])
+            ptype = rule.get("type", "string")
+            assert ptype in ("string", "int", "bool")
+            if "enum" in rule:
+                assert isinstance(rule["enum"], list) and all(isinstance(v, str) for v in rule["enum"])
+            if "pattern" in rule:
+                pat = rule["pattern"]
+                assert isinstance(pat, str) and pat.startswith("/") and (pat.endswith("/") or pat.endswith("/D"))
+                inner = pat[1:-2] if pat.endswith("/D") else pat[1:-1]
+                re.compile(inner)
+            # Secrets must never be exposed as job CLI parameters.
+            assert "token" not in key.lower()
+            assert "token" not in rule["flag"].lower()
+    assert {"streamavatar.worker", "streamavatar.bench"}.issubset(seen)

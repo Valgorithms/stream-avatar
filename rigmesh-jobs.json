@@ -1,0 +1,90 @@
+{
+  "schema": "rigmesh.jobs.manifest.v1",
+  "workloads": [
+    {
+      "workload_id": "streamavatar.worker",
+      "argv": [
+        ".venv/Scripts/python.exe",
+        "-m",
+        "streamavatar",
+        "worker"
+      ],
+      "allowed_params": {
+        "workloads": {
+          "flag": "--workloads",
+          "type": "string",
+          "enum": [
+            "all",
+            "hand",
+            "pose,face,hand",
+            "pose,hand",
+            "pose",
+            "face"
+          ]
+        },
+        "device": {
+          "flag": "--device",
+          "type": "string",
+          "enum": [
+            "auto",
+            "CPU",
+            "GPU",
+            "NPU"
+          ]
+        },
+        "pose_size": {
+          "flag": "--pose-size",
+          "type": "string",
+          "enum": [
+            "lite",
+            "full",
+            "heavy"
+          ]
+        },
+        "port": {
+          "flag": "--port",
+          "type": "int",
+          "pattern": "/^(0|[1-9][0-9]{0,4})$/D"
+        },
+        "threads": {
+          "flag": "--threads",
+          "type": "int",
+          "pattern": "/^([1-9]|1[0-6])$/D"
+        }
+      },
+      "strict_params": true,
+      "max_timeout_seconds": 86400
+    },
+    {
+      "workload_id": "streamavatar.bench",
+      "argv": [
+        ".venv/Scripts/python.exe",
+        "-m",
+        "streamavatar",
+        "bench"
+      ],
+      "allowed_params": {
+        "quick": {
+          "flag": "--quick",
+          "type": "bool"
+        },
+        "helper": {
+          "flag": "--helper",
+          "type": "bool"
+        },
+        "wait": {
+          "flag": "--wait",
+          "type": "int",
+          "pattern": "/^[1-9][0-9]{0,3}$/D"
+        },
+        "json": {
+          "flag": "--json",
+          "type": "string",
+          "pattern": "/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\.json$/D"
+        }
+      },
+      "strict_params": true,
+      "max_timeout_seconds": 600
+    }
+  ]
+}

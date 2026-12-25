@@ -81,6 +81,11 @@ Most of these are on the control page. All are in `data/settings.json`, and can 
 | `link.code` | `""` | The pairing code. Made by itself. |
 | `link.screen_mbps` | `18.0` | Network use for sending the picture to another computer. 0.5 to 200. |
 | `link.priority` | `true` | Ask Windows and the Wi-Fi to pass the link to your other computers on before other traffic. It marks only this program's own connection. |
+| `rigmesh.on` | `false` | Offload pose, face and hand landmark models to a local Rigmesh node over loopback RM01 IPC, with instant local fallback. |
+| `rigmesh.state_dir` | `""` | Folder holding `ipc.json` and `ipc-token` for automatic Rigmesh discovery. Empty uses `RIGMESH_STATE_DIR` or `RIGMESH_IPC_PORT`/`RIGMESH_IPC_TOKEN`. |
+| `rigmesh.workloads` | `"all"` | Which landmark models to offload over Rigmesh. One of `all`, `hand`, `pose,face,hand`, `pose,hand`, `pose`, `face`, `off`. |
+| `rigmesh.jpeg_quality` | `90` | JPEG quality for Rigmesh crop transfers (`1` to `100`). `0` sends lossless raw RGB. 0 to 100. |
+| `rigmesh.timeout_ms` | `250` | Per-frame Rigmesh IPC timeout and latency budget in milliseconds. 10 to 5000. |
 | `subtitles.on` | `false` | Show what you say. See [SUBTITLES.md](SUBTITLES.md). |
 | `subtitles.input` | `"same"` | `same` as lip sync, or another sound. |
 | `subtitles.whisper_folder` | `""` | A Whisper model in OpenVINO format, in place of the small one. |

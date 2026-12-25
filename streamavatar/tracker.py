@@ -1,4 +1,5 @@
 """One camera's tracking: newest frame in, one Motion out. Works only as hard as the picture needs."""
+import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -29,7 +30,7 @@ def changed(a, b):
 
 
 class Tracker:
-    def __init__(self, source, cfg, metrics, on_motion, name='camera 1', team=None, helper=None, rigmesh=None):
+    def __init__(self, source, cfg, metrics, on_motion, name='camera 1', team=None, helper=None, rigmesh=None, rigmesh_cfg=None):
         self.source, self.cfg, self.metrics, self.on_motion, self.name = source, cfg, metrics, on_motion, name
         dev, th = cfg.get('device', 'CPU'), int(cfg.get('threads', 1))
         self.pose = PoseTracker(cfg.get('model', 'full'), dev, th)
@@ -39,27 +40,72 @@ class Tracker:
             f = models.path('hand', 'hand_landmarks_detector.tflite')
             self.hands = {s: HandTracker(s, Model(f, None, dev, th)) for s in SIDES}
         self.solver = Solver(cfg.get('fov', 60.0), cfg.get('tilt'), cfg.get('height', 1.7), cfg.get('smoothing', 1.0), cfg.get('deadzone'), cfg.get('lower_body', 'auto'))
-        self.rigmesh = rigmesh if rigmesh is not None else rigmesh_bridge.create_hand_client()
-        if helper:
-            self.pose.marks = Shared(self.pose.marks, 'pose', helper, metrics, cfg.get('model', 'full'))
-            if self.face:
-                self.face.marks = Shared(self.face.marks, 'face', helper, metrics)
-            for h in self.hands.values():
-                h.model = Shared(h.model, 'hand', helper, metrics)
-        if self.rigmesh is not None:
-            q = rigmesh_bridge.hand_jpeg_quality()
-            for h in self.hands.values():
-                h.model = rigmesh_bridge.wrap_hand_model(h.model, self.rigmesh, metrics=metrics, jpeg_quality=q)
+        self.rigmesh_cfg = dict(rigmesh_cfg) if rigmesh_cfg is not None else None
+        if rigmesh is not None:
+            self.rigmesh = rigmesh
+        elif self.rigmesh_cfg is not None:
+            self.rigmesh = rigmesh_bridge.create_rigmesh_client(self.rigmesh_cfg) if self.rigmesh_cfg.get('on') else None
+        else:
+            self.rigmesh = rigmesh_bridge.create_hand_client()
+        if self.rigmesh is None:
+            self.rigmesh_workloads = frozenset()
+        elif self.rigmesh_cfg is not None:
+            self.rigmesh_workloads = rigmesh_bridge.enabled_workloads(self.rigmesh_cfg.get('workloads', 'all'))
+        elif os.environ.get('RIGMESH_WORKLOADS', '').strip():
+            self.rigmesh_workloads = rigmesh_bridge.enabled_workloads(os.environ['RIGMESH_WORKLOADS'])
+        else:
+            self.rigmesh_workloads = frozenset({'hand'})
+        if self.rigmesh_cfg is not None:
+            raw_q = int(self.rigmesh_cfg.get('jpeg_quality', 90))
+            self.rigmesh_jpeg = None if raw_q <= 0 else raw_q
+            raw_ms = self.rigmesh_cfg.get('timeout_ms')
+            self.rigmesh_max_ms = float(raw_ms) if raw_ms else None
+        else:
+            self.rigmesh_jpeg = rigmesh_bridge.hand_jpeg_quality()
+            self.rigmesh_max_ms = None
         self.team = team
         self.pool = ThreadPoolExecutor(3, thread_name_prefix=f'parts {name}')
         self.fps, self.body, self.found, self._stop = float(cfg.get('track_fps', 30)), None, {}, False
         self.last_thumb, self.still, self.next_find, self.turn, self.dark = None, 0, 0.0, 0, 255.0
         self.cfg_model, self.knobs = cfg.get('model', 'full'), {'face_every': 1, 'hand_every': 1, 'rate': 1.0}
         self.device, self.threads, self.helper, self.size = dev, th, helper, self.cfg_model
+        self.pose.marks = self._wrap_model('pose', self.pose.marks)
+        if self.face:
+            self.face.marks = self._wrap_model('face', self.face.marks)
+        for h in self.hands.values():
+            h.model = self._wrap_model('hand', h.model)
         self.took, self.failed, self.moving, self.fit = 0.0, 0, False, threading.Lock()  # took: ms a picture, lately
         self.pose.hold = cfg.get('people') == 'hold'
         self.quality = {'jitter_mm': 0.0, 'person_pixels': 0, 'face_pixels': 0, 'hand_pixels': 0, 'light': 0}
         self._thread = threading.Thread(target=self._run, name=f'tracking {name}', daemon=True)
+
+    def _wrap_model(self, kind, model):
+        """Wrap with rigmesh directly when active for this workload (never double-wrap with legacy Shared)."""
+        if self.rigmesh is not None and kind in self.rigmesh_workloads:
+            return rigmesh_bridge.wrap_model(
+                kind,
+                model,
+                self.rigmesh,
+                metrics=self.metrics,
+                jpeg_quality=self.rigmesh_jpeg,
+                max_ms=self.rigmesh_max_ms,
+            )
+        if self.helper:
+            return Shared(model, kind, self.helper, self.metrics, self.cfg_model if kind == 'pose' else 'full')
+        return model
+
+    def rigmesh_status(self):
+        """Sanitized status of any rigmesh-wrapped models in this tracker (no tokens, IPs, paths, or images)."""
+        models_out = []
+        candidates = [('pose', self.pose.marks)]
+        if self.face:
+            candidates.append(('face', self.face.marks))
+        for side, h in self.hands.items():
+            candidates.append((f'hand:{side}', h.model))
+        for label, m in candidates:
+            if hasattr(m, 'status') and callable(m.status) and hasattr(m, 'workload_id'):
+                models_out.append({'slot': label, **m.status()})
+        return models_out
 
     def start(self):
         self._thread.start()
@@ -91,19 +137,16 @@ class Tracker:
                 if everything:
                     new = [(x, Model(x.model.path, None, dev, self.threads)) for x in self.hands.values()]
                     face = FaceTracker(dev, self.threads).marks if self.face else None
-                if self.helper:
-                    p.marks = Shared(p.marks, 'pose', self.helper, self.metrics, self.cfg_model)  # the lent chip has time for the good model
+                p.marks = self._wrap_model('pose', p.marks)  # rigmesh or lent chip; never double-wrapped
                 p.roi, p.hold, p.last, p.lost = self.pose.roi, self.pose.hold, self.pose.last, self.pose.lost
                 self.pose = p
                 if everything:
-                    share = lambda m, kind: Shared(m, kind, self.helper, self.metrics) if self.helper else m
-                    wrap_hand = lambda m: rigmesh_bridge.wrap_hand_model(share(m, 'hand'), self.rigmesh, metrics=self.metrics, jpeg_quality=rigmesh_bridge.hand_jpeg_quality()) if self.rigmesh is not None else share(m, 'hand')
                     for x, m in new:
                         old.append(x.model)
-                        x.model = wrap_hand(m)
+                        x.model = self._wrap_model('hand', m)
                     if face:
                         old.append(self.face.marks)
-                        self.face.marks = share(face, 'face')
+                        self.face.marks = self._wrap_model('face', face)
                     self.took, self.failed = 0.0, 0
             except Exception as e:
                 self.metrics.event('warning', f'Tracking stays as it was: {str(e).splitlines()[0][:200] if str(e) else type(e).__name__}')
